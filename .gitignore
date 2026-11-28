@@ -29,6 +29,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+cloudflare-env.d.ts
+
+# cloudflare / opennext build artifacts
+/.open-next/
+/.wrangler/
+.dev.vars
 
 # local runtime db
 .axon-db.json

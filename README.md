@@ -6,48 +6,77 @@ Official full-stack institutional portal for **AXON**, an independent student te
 
 ## Architecture & Tech Stack
 
-- **Framework**: Next.js 14.2.35 (App Router) + React 18 + TypeScript + Zod Validation
-- **Styling & Identity**: Tailwind CSS + self-hosted `Inter`, `Lora`, and `JetBrains Mono` (`next/font`), WebP/AVIF optimized `<Image>` assets (`next/image`), dark institutional void chrome across public portal pages (`#0A0D14`, `#00F0FF`, `#10B981`), and minimalist off-white editorial portfolios (`/portfolio/[slug]`, `#FAF9F6` / `#FFFFFF` with `"Times New Roman"` accents).
-- **Authentication & Password Governance**:
-  - Salted `crypto.scrypt` password login (`POST /api/auth/login`) + secondary Email 6-digit OTP login (`POST /api/auth/otp/request` & `/verify`), stored in signed `HttpOnly` HMAC-SHA256 session cookies (`AXON_SESSION_SECRET`).
-  - All 29 council and directorate members are seeded with unique `@askme.pk` login IDs (`<username>@askme.pk`) and deterministic unique initial passwords (`Axon!<Name>#<Suffix>` from `deriveInitialPassword(username, memberId)` in `src/lib/auth.ts`).
-  - **Strict Governance Policy**: Regular members, Directors, Co-Directors, and Core Leads cannot change or reset passwords themselves (`403 Forbidden` on `/api/auth/password` & `/api/admin/users/password`); **only `SUPER_ADMIN` (`afeef@askme.pk`)** holds authority to set or reset passwords via `/admin`.
-- **Persistence, Indexes & Background Queue**:
-  - **Supabase** PostgreSQL + RLS + B-tree indexes (`supabase/schema.sql`) + Storage buckets (`avatars`, `onboarding-avatars`, `project-covers`, `event-posters`, `resumes`), using explicit column projections (`DB_PROJECTIONS`) and connection-pooled queries.
-  - Persistent background job queue (`src/lib/jobs.ts`) offloading transactional emails (`axon@askme.pk`) and bulk CSV certificate imports (`POST /api/certificates/csv`, inspected at `GET /api/jobs`).
-- **29-Member Master Governance Hierarchy & Public Visibility Policy**:
-  - Public routes (`/about`, `/wings`, `/talent`, `/portfolio/[slug]`) never expose internal `reportsTo`, `supervisedWings`, or password credentials.
+- **Runtime & Deployment**: **Cloudflare Workers** via **`@opennextjs/cloudflare` (`1.20.19+`)**, `wrangler.jsonc` (`nodejs_compat`, `global_fetch_strictly_public`), and `open-next.config.ts`.
+- **Framework**: **Next.js `15.5.29`** (App Router, async Server Components/Route params) + **React `19`** + **TypeScript** + **Zod Validation**.
+- **Minimalist Dual-Theme UI (`next-themes`)**:
+  - **Light Mode**: Crisp white/off-white editorial surface (`#FFFFFF` / `#FAFAFA`), dark charcoal ink (`#0A0D14`), `1px` hairline borders (`#E2E8F0`), and restrained cyan accents (`#0284C7`).
+  - **Dark Mode**: Terminal Void surface (`#0A0D14` / `#0D121D`), crisp light typography (`#F8FAFC`), `1px` borders (`#1E2738`), and controlled AXON Cyan (`#00F0FF`) & Circuit Green (`#10B981`).
+  - Toggleable from the top navigation bar, dashboard header, and individual member portfolios (`/portfolio/[slug]`).
+- **Database, Storage & Rate Limiting (Zero Ephemeral Files)**:
+  - **PostgreSQL (Supabase)** with connection-pooled HTTP requests, B-tree/functional indexes, explicit `DB_PROJECTIONS`, and Row-Level Security (`supabase/schema.sql`).
+  - Tables: `wings`, `users`, `wing_assignments`, `member_profiles`, `applications`, `events`, `event_rsvps`, `projects`, `blogs`, `certificates`, `endorsements`, `tasks`, `finance_records`, `audit_logs`, `inquiries`, `otp_challenges`, `rate_limits`, and `background_jobs`.
+  - **Object Storage**: **Supabase Storage** (`avatars`, `onboarding-avatars`, `project-covers`, `event-posters`, `resumes` buckets created by `supabase/schema.sql`) or optional **Cloudflare R2** (`AXON_MEDIA` binding streamed via `GET /api/media/[...path]`) for member avatars, onboarding photos, event posters, project covers, and recruiter resume PDFs.
+  - **Sliding-Window Rate Limiting**: PostgreSQL-backed (`rate_limits`) across login, OTP dispatch/verify, onboarding, event RSVPs, file uploads, and contact inquiries.
+- **Transactional Emails via HTTP (`axon@askme.pk`)**:
+  - Direct **Resend HTTP REST API** (`src/lib/email.ts`, zero Node TCP sockets) offloaded via Cloudflare Workers `ctx.waitUntil()` (`src/lib/cloudflare.ts`) on:
+    1. New membership application confirmation (`POST /api/applications`)
+    2. Super Admin member approval, Member ID assignment & login instructions (`PATCH /api/applications`)
+    3. Event RSVP pass confirmation (`POST /api/events/rsvp`)
+    4. Contact inquiry routing directly to `axon@askme.pk` (`POST /api/contact`)
+    5. Email 6-digit OTP verification & newly published event notices.
+- **Authentication & Governance**:
+  - Salted `crypto.scrypt` password login + 6-digit Email OTP login, signed into `HttpOnly` HMAC-SHA256 cookies (`AXON_SESSION_SECRET`).
+  - Auto-seeded **29 AXON Council & Wing Leadership** accounts (`@askme.pk`) via `ensureDatabaseSeeded()`.
+  - **Strict Password Governance**: Only **`SUPER_ADMIN` (`afeef@askme.pk`)** can set or reset any user's password via `/admin` (`PATCH /api/admin/users/password` & `/api/auth/password`); regular members and wing officers can edit all their profile details anytime from `/dashboard`.
 
 ---
 
-## Implemented Routes
+## Setup & Local Development
 
-### Public Routes (`https://askme.pk`)
-- `/` — Institutional Hero, Live Event Visitor Notification Banner (`LiveEventBanner`), 11 Directorates preview, Events, GitHub Showcase, Verification Callout, and Technical Monographs
-- `/about` & `/wings` & `/wings/[slug]` — Institutional Charter, Patron, Core Executive Council, and 11 Directorates
-- `/events` & `/events/[slug]` — Debounced/paginated events catalog, individual event poster pages with schedule timetable, speakers, external registration/joining link, and One-Click RSVP
-- `/projects` & `/projects/[slug]` — Verified student repositories synced with strict 4s GitHub API timeouts
-- `/talent` — Debounced 300ms + server-side paginated recruiter directory (`/api/directory/talent`)
-- `/portfolio/[slug]` (plus `/portfolio/demo` fallback & `/u/[username]` permanent redirect) — Reusable data-driven 6-section minimalist editorial portfolio hydrated via `MemberPortfolioProfile`
-- `/join` — Complete member onboarding (photo upload, roll number, department, GitHub/LinkedIn, skills, bio) routed directly to `SUPER_ADMIN` review
-- `/verify` — Cryptographic Credential Registry with 300ms debounced search and server-side paginated table (`/api/verify`)
-- `/contact` — Async queued secretariat liaison routing to `axon@askme.pk`
-
-### Protected Portals (`noindex`)
-- `/login` — Dual `@askme.pk` Password + Email/OTP portal sign-in
-- `/dashboard` — Member workspace with Digital Student ID Card (QR + PNG/PDF export), complete self-service profile editing (name, avatar, bio, skills, socials, timeline, resume), project & blog submissions, and password restriction policy card
-- `/admin` — Role-scoped Executive Council & Wing console: Super Admin application onboarding approvals & Users/Password Governance (`PATCH /api/admin/users/password`), Finance Auditor ledger status moderation (`PATCH /api/finance`), Core Team event proposals (`POST /api/events`), Technical Wing CSV bulk import queue (`POST /api/certificates/csv`), Wing Tasks, and Background Job telemetry (`GET /api/jobs`)
-
----
-
-## Local Development & Verification
+1. Install dependencies & configure `.env.local`:
 
 ```bash
+cp .env.example .env.local
 npm install
+```
+
+2. Apply PostgreSQL schema & Storage buckets in your **Supabase SQL Editor**:
+   - Paste and execute [`supabase/schema.sql`](./supabase/schema.sql).
+   - Verify tables & run `npm run db:seed` (initial seed also triggers automatically on the first request via `ensureDatabaseSeeded()`).
+
+3. Run locally:
+
+```bash
+npm run dev
 npm run typecheck
 npm run lint
 npm run build
-npm run start
 ```
 
-Copy `.env.example` to `.env.local` and configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `AXON_SESSION_SECRET`, `RESEND_API_KEY`, `AXON_FROM_EMAIL`, and `NEXT_PUBLIC_SITE_URL=https://askme.pk`.
+---
+
+## Cloudflare Workers Production Deployment (`askme.pk`)
+
+1. Ensure Cloudflare DNS records for `askme.pk` are configured:
+   - Point apex domain `askme.pk` (and `www.askme.pk` redirect rule) to your Cloudflare Workers route / Custom Domain.
+   - Add Resend SPF (`TXT`), DKIM (`TXT`), and DMARC DNS records for `askme.pk` so emails from `axon@askme.pk` deliver without spam filtering.
+
+2. Upload runtime secrets to Cloudflare Workers via Wrangler:
+
+```bash
+npx wrangler secret put NEXT_PUBLIC_SUPABASE_URL
+npx wrangler secret put NEXT_PUBLIC_SUPABASE_ANON_KEY
+npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+npx wrangler secret put AXON_SESSION_SECRET
+npx wrangler secret put RESEND_API_KEY
+```
+
+3. Build & deploy with `@opennextjs/cloudflare`:
+
+```bash
+npm run build:cf
+npm run deploy
+```
+
+4. Optional R2 Media Bucket:
+   - If you prefer Cloudflare R2 over Supabase Storage for uploaded images/PDFs, create `npx wrangler r2 bucket create axon-media`, uncomment `"r2_buckets"` in `wrangler.jsonc`, and set `AXON_MEDIA_PUBLIC_URL=https://askme.pk/api/media`.

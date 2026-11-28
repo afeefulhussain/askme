@@ -103,8 +103,8 @@ export default function EventsDirectoryClient({
               }}
               className={`px-3 py-1.5 rounded transition-colors ${
                 activeCategory === cat.value
-                  ? "bg-cyan-axon text-void-500 font-bold"
-                  : "text-slate-400 hover:text-white"
+                  ? "bg-cyan-axon text-white dark:text-[#07090E] font-bold"
+                  : "text-ink-muted hover:text-ink"
               }`}
             >
               {cat.label}
@@ -119,13 +119,13 @@ export default function EventsDirectoryClient({
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search topic or speaker..."
-            className="w-full bg-void-card border border-void-border rounded px-3 py-2 pl-8 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-axon"
+            className="w-full bg-void-400 border border-void-border rounded px-3 py-2 pl-8 text-xs text-ink placeholder-slate-500 focus:outline-none focus:border-cyan-axon"
           />
-          <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5" />
+          <Search className="w-3.5 h-3.5 text-ink-muted absolute left-2.5 top-2.5" />
         </div>
       </search>
 
-      <div className="mb-4 flex items-center justify-between font-mono text-[11px] text-slate-400">
+      <div className="mb-4 flex items-center justify-between font-mono text-[11px] text-ink-muted">
         <span>
           {loading
             ? "Filtering events..."
@@ -138,7 +138,7 @@ export default function EventsDirectoryClient({
 
       {/* Events Grid */}
       {rows.length === 0 ? (
-        <div className="p-12 text-center bg-void-card border border-void-border rounded-xl font-mono text-xs text-slate-400">
+        <div className="p-12 text-center bg-void-card border border-void-border rounded-xl font-mono text-xs text-ink-muted">
           No sessions match your current filter.
         </div>
       ) : (
@@ -146,7 +146,7 @@ export default function EventsDirectoryClient({
           {rows.map((evt) => (
             <article
               key={evt.id}
-              className="bg-void-card border border-void-border hover:border-slate-600 rounded-xl overflow-hidden flex flex-col justify-between transition-all"
+              className="bg-void-card border border-void-border hover:border-cyan-axon/50 rounded-xl overflow-hidden flex flex-col justify-between transition-colors"
             >
               <div>
                 {evt.posterImage && (
@@ -170,44 +170,44 @@ export default function EventsDirectoryClient({
                     <span
                       className={`px-2.5 py-0.5 rounded border text-[11px] font-semibold ${
                         evt.status === "Registrations Open"
-                          ? "bg-circuit-green/20 text-circuit-green border-circuit-green/40"
+                          ? "bg-circuit-green/15 text-circuit-green border-circuit-green/40"
                           : evt.status === "Completed"
-                          ? "bg-slate-800 text-slate-400 border-slate-700"
-                          : "bg-cyan-axon/20 text-cyan-axon border-cyan-axon/30"
+                          ? "bg-void-subtle text-ink-muted border-void-border"
+                          : "bg-cyan-axon/15 text-cyan-axon border-cyan-axon/35"
                       }`}
                     >
                       {evt.status.toUpperCase()}
                     </span>
-                    <span className="text-slate-400">{evt.category}</span>
+                    <span className="text-ink-muted">{evt.category}</span>
                   </div>
 
-                  <h2 className="font-serif text-2xl font-bold text-white mb-3 hover:text-cyan-axon transition-colors">
+                  <h2 className="font-serif text-2xl font-bold text-ink mb-3 hover:text-cyan-axon transition-colors">
                     <Link href={`/events/${evt.slug}`}>{evt.title}</Link>
                   </h2>
 
-                  <p className="text-xs text-slate-300 font-sans leading-relaxed mb-6">
+                  <p className="text-xs text-slate-700 dark:text-slate-300 font-sans leading-relaxed mb-6">
                     {evt.description}
                   </p>
 
                   <div className="p-3.5 rounded bg-void-subtle border border-void-border font-mono text-xs">
-                    <div className="text-[10px] text-slate-400 uppercase">
+                    <div className="text-[10px] text-ink-muted uppercase">
                       LEAD SPEAKER / INSTRUCTOR
                     </div>
-                    <div className="font-medium text-white mt-0.5">
+                    <div className="font-medium text-ink mt-0.5">
                       {evt.speaker.name}
                     </div>
                     <div className="text-[11px] text-cyan-axon">
                       {evt.speaker.title}
                     </div>
-                    <div className="text-[10px] text-slate-400 mt-1">
+                    <div className="text-[10px] text-ink-muted mt-1">
                       {evt.speaker.organization}
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div className="px-6 sm:px-8 py-4 border-t border-void-border/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-mono text-xs">
-                <div className="space-y-1 text-slate-400">
+              <div className="px-6 sm:px-8 py-4 border-t border-void-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-mono text-xs">
+                <div className="space-y-1 text-ink-muted">
                   <div className="flex items-center gap-2">
                     <Calendar className="w-3.5 h-3.5 text-cyan-axon" />
                     <span>
@@ -215,7 +215,7 @@ export default function EventsDirectoryClient({
                     </span>
                   </div>
                   <div className="flex items-center gap-2 text-[11px]">
-                    <MapPin className="w-3.5 h-3.5 text-slate-500" />
+                    <MapPin className="w-3.5 h-3.5 text-ink-muted" />
                     <span className="truncate max-w-[240px]">
                       {evt.location}
                     </span>
@@ -224,9 +224,9 @@ export default function EventsDirectoryClient({
 
                 <Link
                   href={`/events/${evt.slug}`}
-                  className="px-4 py-2 bg-void-subtle border border-void-border hover:border-cyan-axon text-slate-200 hover:text-white rounded font-medium transition-all text-center flex items-center justify-center gap-1.5"
+                  className="px-4 py-2 bg-void-subtle border border-void-border hover:border-cyan-axon text-ink rounded font-medium transition-colors text-center flex items-center justify-center gap-1.5"
                 >
-                  <span>Details & RSVP</span>
+                  <span>Details &amp; RSVP</span>
                   <ArrowUpRight className="w-3 h-3 text-cyan-axon" />
                 </Link>
               </div>
@@ -241,19 +241,19 @@ export default function EventsDirectoryClient({
             type="button"
             disabled={page <= 1 || loading}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded border border-void-border bg-void-card text-slate-300 hover:border-cyan-axon disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded border border-void-border bg-void-card text-ink hover:border-cyan-axon disabled:opacity-40"
           >
             <ChevronLeft className="w-4 h-4" />
             <span>Previous</span>
           </button>
-          <span className="text-slate-400">
+          <span className="text-ink-muted">
             Page {page} of {totalPages}
           </span>
           <button
             type="button"
             disabled={page >= totalPages || loading}
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded border border-void-border bg-void-card text-slate-300 hover:border-cyan-axon disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded border border-void-border bg-void-card text-ink hover:border-cyan-axon disabled:opacity-40"
           >
             <span>Next</span>
             <ChevronRight className="w-4 h-4" />

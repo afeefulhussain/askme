@@ -306,7 +306,7 @@ export default function DigitalIdCard({ member }: DigitalIdCardProps) {
             type="button"
             onClick={handleExportPng}
             disabled={downloading}
-            className="flex-1 py-2.5 px-4 bg-void-card border border-void-border hover:border-cyan-axon text-slate-200 hover:text-white text-xs font-mono font-medium rounded flex items-center justify-center gap-2 transition-all"
+            className="flex-1 py-2.5 px-4 bg-void-card border border-void-border hover:border-cyan-axon text-ink text-xs font-mono font-medium rounded flex items-center justify-center gap-2 transition-colors"
           >
             {downloadSuccess ? (
               <>
@@ -329,16 +329,16 @@ export default function DigitalIdCard({ member }: DigitalIdCardProps) {
           <button
             type="button"
             onClick={() => window.print()}
-            className="py-2.5 px-4 bg-void-card border border-void-border hover:border-slate-500 text-slate-200 hover:text-white text-xs font-mono font-medium rounded flex items-center justify-center gap-2 transition-all"
+            className="py-2.5 px-4 bg-void-card border border-void-border hover:border-cyan-axon/50 text-ink text-xs font-mono font-medium rounded flex items-center justify-center gap-2 transition-colors"
           >
-            <Printer className="w-4 h-4 text-slate-400" />
+            <Printer className="w-4 h-4 text-ink-muted" />
             <span>Vector PDF</span>
           </button>
         </div>
 
         <Link
           href={`/portfolio/${member.username}`}
-          className="w-full py-2.5 px-4 bg-cyan-axon text-void-500 hover:bg-cyan-300 font-mono text-xs font-bold uppercase rounded flex items-center justify-center gap-1.5 transition-all shadow-sm"
+          className="w-full py-2.5 px-4 bg-cyan-axon text-white dark:text-[#07090E] hover:opacity-90 font-mono text-xs font-bold uppercase rounded flex items-center justify-center gap-1.5 transition-opacity"
         >
           <span>View Public Portfolio</span>
           <ExternalLink className="w-3.5 h-3.5" />

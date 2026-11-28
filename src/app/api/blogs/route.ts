@@ -1,62 +1,67 @@
 import { NextRequest, NextResponse } from "next/server";
+import { handleApiError } from "@/lib/apiResponse";
 import {
   canAccessAdmin,
   canApproveEventsAndContent,
-  canSubmitBlogs,
+  canWriteBlogs,
   getServerSession,
-  isSuperAdmin,
 } from "@/lib/auth";
 import {
+  appendAuditLog,
   createBlogDraft,
   getMemberByUsername,
   moderateBlogRecord,
-  readDb,
+  queryBlogs,
 } from "@/lib/db";
 import { blogCreateSchema, blogModerationSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const session = getServerSession();
-  const scope = req.nextUrl.searchParams.get("scope");
-  const db = readDb();
+  try {
+    const session = await getServerSession();
+    const scope = req.nextUrl.searchParams.get("scope");
 
-  if (scope === "mine" && session) {
+    const all = await queryBlogs({ includeUnapproved: true, page: 1, limit: 50 });
+
+    if (scope === "mine" && session) {
+      return NextResponse.json({
+        blogs: all.items.filter(
+          (b) => b.author.username === session.username
+        ),
+      });
+    }
+
+    if (scope === "all" && session && canAccessAdmin(session.rbacRole)) {
+      return NextResponse.json({ blogs: all.items });
+    }
+
     return NextResponse.json({
-      blogs: db.blogs.filter((b) => b.author.username === session.username),
+      blogs: all.items.filter((b) => b.status === "Published"),
     });
+  } catch (err) {
+    return handleApiError(err, "Failed to query research articles.");
   }
-
-  if (scope === "all" && session && canAccessAdmin(session.rbacRole)) {
-    const list =
-      isSuperAdmin(session.rbacRole) || session.rbacRole === "ADVISOR"
-        ? db.blogs
-        : session.rbacRole === "CORE_LEAD"
-        ? db.blogs.filter((b) => session.supervisedWings.includes(b.wingId))
-        : db.blogs.filter((b) => b.wingId === session.wingId);
-    return NextResponse.json({ blogs: list });
-  }
-
-  return NextResponse.json({
-    blogs: db.blogs.filter((b) => b.status === "Published"),
-  });
 }
 
 export async function POST(req: NextRequest) {
-  const session = getServerSession();
-  if (!session || !canSubmitBlogs(session.rbacRole)) {
-    return NextResponse.json(
-      { error: "Only approved AXON members may submit technical articles." },
-      { status: 403 }
-    );
-  }
-
-  const member = getMemberByUsername(session.username);
-  if (!member) {
-    return NextResponse.json({ error: "Member not found." }, { status: 404 });
-  }
-
   try {
+    const session = await getServerSession();
+    if (!session || !canWriteBlogs(session.rbacRole)) {
+      return NextResponse.json(
+        { error: "Access Denied: Only approved AXON members may author articles." },
+        { status: 403 }
+      );
+    }
+
+    const member = await getMemberByUsername(session.username);
+    if (!member) {
+      return NextResponse.json(
+        { error: "Author profile not found." },
+        { status: 404 }
+      );
+    }
+
     const raw = await req.json();
     const parsed = blogCreateSchema.safeParse(raw);
     if (!parsed.success) {
@@ -70,35 +75,39 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const post = createBlogDraft(member, {
+    const blog = await createBlogDraft(member, {
       title: parsed.data.title,
       summary: parsed.data.summary,
       content: parsed.data.content,
-      tags: parsed.data.tags,
+      tags: parsed.data.tags || ["Engineering", "AXON"],
     });
 
-    return NextResponse.json({ blog: post }, { status: 201 });
-  } catch {
-    return NextResponse.json(
-      { error: "Failed to submit article for review." },
-      { status: 400 }
+    await appendAuditLog(
+      session.name,
+      session.rbacRole,
+      "BLOG_SUBMITTED",
+      `${blog.title} (${blog.status})`
     );
+
+    return NextResponse.json({ blog }, { status: 201 });
+  } catch (err) {
+    return handleApiError(err, "Failed to submit research blog.");
   }
 }
 
 export async function PATCH(req: NextRequest) {
-  const session = getServerSession();
-  if (!session || !canApproveEventsAndContent(session.rbacRole)) {
-    return NextResponse.json(
-      {
-        error:
-          "Access Denied: Only the Super Admin may approve or reject articles for publication.",
-      },
-      { status: 403 }
-    );
-  }
-
   try {
+    const session = await getServerSession();
+    if (!session || !canApproveEventsAndContent(session.rbacRole)) {
+      return NextResponse.json(
+        {
+          error:
+            "Access Denied: Only the Super Admin may approve or reject blog articles.",
+        },
+        { status: 403 }
+      );
+    }
+
     const raw = await req.json();
     const parsed = blogModerationSchema.safeParse(raw);
     if (!parsed.success) {
@@ -106,13 +115,13 @@ export async function PATCH(req: NextRequest) {
         {
           error:
             parsed.error.issues[0]?.message ||
-            "Blog ID and valid moderation status are required.",
+            "Article ID and valid status are required.",
         },
         { status: 400 }
       );
     }
 
-    const updated = moderateBlogRecord(
+    const updated = await moderateBlogRecord(
       parsed.data.id,
       parsed.data.status,
       session.name,
@@ -122,10 +131,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Article not found." }, { status: 404 });
     }
     return NextResponse.json({ blog: updated });
-  } catch {
-    return NextResponse.json(
-      { error: "Failed to moderate article." },
-      { status: 400 }
-    );
+  } catch (err) {
+    return handleApiError(err, "Failed to moderate article.");
   }
 }

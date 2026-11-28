@@ -7,11 +7,11 @@ import {
   ShieldCheck,
   Search,
   ArrowUpRight,
-  Github,
   GraduationCap,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
+import { GitHubIcon } from "@/components/BrandIcons";
 import type { PublicAxonMember, Wing } from "@/lib/types";
 
 interface TalentDirectoryClientProps {
@@ -116,7 +116,7 @@ export default function TalentDirectoryClient({
               setWingFilter(e.target.value);
               setPage(1);
             }}
-            className="bg-void-400 border border-void-border rounded px-3 py-2 text-white focus:outline-none focus:border-cyan-axon"
+            className="bg-void-400 border border-void-border rounded px-3 py-2 text-ink focus:outline-none focus:border-cyan-axon"
           >
             <option value="all">All Directorates</option>
             {wings.map((w) => (
@@ -130,7 +130,7 @@ export default function TalentDirectoryClient({
             aria-label="Filter by graduation year"
             value={gradYear}
             onChange={(e) => setGradYear(e.target.value)}
-            className="bg-void-400 border border-void-border rounded px-3 py-2 text-white focus:outline-none focus:border-cyan-axon"
+            className="bg-void-400 border border-void-border rounded px-3 py-2 text-ink focus:outline-none focus:border-cyan-axon"
           >
             <option value="All">All Grad Years</option>
             {years.map((y) => (
@@ -140,7 +140,7 @@ export default function TalentDirectoryClient({
             ))}
           </select>
 
-          <label className="inline-flex items-center gap-2 px-3 py-2 bg-void-400 border border-void-border rounded cursor-pointer text-slate-300">
+          <label className="inline-flex items-center gap-2 px-3 py-2 bg-void-400 border border-void-border rounded cursor-pointer text-slate-700 dark:text-slate-300">
             <input
               type="checkbox"
               checked={onlyAvailable}
@@ -148,7 +148,7 @@ export default function TalentDirectoryClient({
                 setOnlyAvailable(e.target.checked);
                 setPage(1);
               }}
-              className="accent-cyan-400"
+              className="accent-cyan-500"
             />
             <span>Available for Internships / Roles</span>
           </label>
@@ -161,14 +161,14 @@ export default function TalentDirectoryClient({
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search TypeScript, PyTorch, name..."
-            className="w-full bg-void-400 border border-void-border rounded px-3 py-2 pl-8 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-axon"
+            className="w-full bg-void-400 border border-void-border rounded px-3 py-2 pl-8 text-ink placeholder-slate-500 focus:outline-none focus:border-cyan-axon"
           />
-          <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5" />
+          <Search className="w-3.5 h-3.5 text-ink-muted absolute left-2.5 top-2.5" />
         </div>
       </search>
 
       {/* Telemetry Count */}
-      <div className="mb-4 flex items-center justify-between font-mono text-[11px] text-slate-400">
+      <div className="mb-4 flex items-center justify-between font-mono text-[11px] text-ink-muted">
         <span>
           {loading
             ? "Filtering verified members..."
@@ -181,7 +181,7 @@ export default function TalentDirectoryClient({
 
       {/* Talent Grid */}
       {filtered.length === 0 ? (
-        <div className="p-12 text-center bg-void-card border border-void-border rounded-xl font-mono text-xs text-slate-400">
+        <div className="p-12 text-center bg-void-card border border-void-border rounded-xl font-mono text-xs text-ink-muted">
           No verified member portfolios match your filter criteria.
         </div>
       ) : (
@@ -189,7 +189,7 @@ export default function TalentDirectoryClient({
           {filtered.map((m) => (
             <article
               key={m.username}
-              className="p-6 rounded-xl bg-void-card border border-void-border hover:border-cyan-axon/50 transition-all flex flex-col justify-between"
+              className="p-6 rounded-xl bg-void-card border border-void-border hover:border-cyan-axon/50 transition-colors flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-start justify-between gap-3 mb-4">
@@ -203,7 +203,7 @@ export default function TalentDirectoryClient({
                       className="w-12 h-12 rounded-lg border border-void-border object-cover shrink-0"
                     />
                     <div className="min-w-0">
-                      <h2 className="font-serif text-lg font-bold text-white leading-tight truncate">
+                      <h2 className="font-serif text-lg font-bold text-ink leading-tight truncate">
                         {m.name}
                       </h2>
                       <div className="font-mono text-[11px] text-cyan-axon">
@@ -218,17 +218,17 @@ export default function TalentDirectoryClient({
                   )}
                 </div>
 
-                <p className="text-xs text-slate-300 font-sans leading-relaxed mb-3">
+                <p className="text-xs text-slate-700 dark:text-slate-300 font-sans leading-relaxed mb-3">
                   {m.headline}
                 </p>
 
-                <div className="font-mono text-[11px] text-slate-400 space-y-1 mb-4">
+                <div className="font-mono text-[11px] text-ink-muted space-y-1 mb-4">
                   <div className="flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 text-circuit-green shrink-0" />
                     <span className="truncate">{m.wing}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <GraduationCap className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                    <GraduationCap className="w-3.5 h-3.5 text-ink-muted shrink-0" />
                     <span className="truncate">
                       {m.chapter} • Class of {m.graduationYear}
                     </span>
@@ -241,7 +241,7 @@ export default function TalentDirectoryClient({
                     .map((skill) => (
                       <span
                         key={skill}
-                        className="px-2 py-0.5 rounded bg-void-subtle border border-void-border font-mono text-[10px] text-slate-300"
+                        className="px-2 py-0.5 rounded bg-void-subtle border border-void-border font-mono text-[10px] text-slate-700 dark:text-slate-300"
                       >
                         {skill}
                       </span>
@@ -249,19 +249,19 @@ export default function TalentDirectoryClient({
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-void-border/60 flex items-center justify-between font-mono text-xs">
+              <div className="pt-4 border-t border-void-border flex items-center justify-between font-mono text-xs">
                 {m.github ? (
                   <a
                     href={m.github}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-slate-400 hover:text-white flex items-center gap-1"
+                    className="text-ink-muted hover:text-ink flex items-center gap-1"
                   >
-                    <Github className="w-3.5 h-3.5" />
+                    <GitHubIcon className="w-3.5 h-3.5" />
                     <span>@{m.githubUsername}</span>
                   </a>
                 ) : (
-                  <span className="text-slate-500 text-[11px]">
+                  <span className="text-ink-muted text-[11px]">
                     @{m.username}
                   </span>
                 )}
@@ -285,19 +285,19 @@ export default function TalentDirectoryClient({
             type="button"
             disabled={page <= 1 || loading}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded border border-void-border bg-void-card text-slate-300 hover:border-cyan-axon disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded border border-void-border bg-void-card text-ink hover:border-cyan-axon disabled:opacity-40"
           >
             <ChevronLeft className="w-4 h-4" />
             <span>Previous</span>
           </button>
-          <span className="text-slate-400">
+          <span className="text-ink-muted">
             Page {page} of {totalPages}
           </span>
           <button
             type="button"
             disabled={page >= totalPages || loading}
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded border border-void-border bg-void-card text-slate-300 hover:border-cyan-axon disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded border border-void-border bg-void-card text-ink hover:border-cyan-axon disabled:opacity-40"
           >
             <span>Next</span>
             <ChevronRight className="w-4 h-4" />

@@ -16,14 +16,14 @@ export const metadata: Metadata = {
 };
 
 export default async function MemberDashboardPage() {
-  const session = getServerSession();
+  const session = await getServerSession();
   if (!session) {
     redirect("/login");
   }
 
-  const bundle = await getDashboardBundle(session);
+  const bundle = await getDashboardBundle(session).catch(() => null);
 
-  if (!bundle.member) {
+  if (!bundle?.member) {
     redirect("/login");
   }
 

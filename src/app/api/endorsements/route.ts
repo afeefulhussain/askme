@@ -1,43 +1,39 @@
 import { NextRequest, NextResponse } from "next/server";
-import { canAccessAdmin, getServerSession } from "@/lib/auth";
+import { handleApiError } from "@/lib/apiResponse";
+import { canEndorseMembers, getServerSession } from "@/lib/auth";
 import {
   addDirectorEndorsement,
   appendAuditLog,
+  getEndorsements,
   getMemberByUsername,
-  readDb,
 } from "@/lib/db";
 import { endorsementSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const username = req.nextUrl.searchParams.get("username");
-  const db = readDb();
-
-  if (username) {
-    return NextResponse.json({
-      endorsements: db.endorsements.filter(
-        (e) => e.recipientUsername.toLowerCase() === username.toLowerCase()
-      ),
-    });
+  try {
+    const username = req.nextUrl.searchParams.get("username") || undefined;
+    const list = await getEndorsements(username);
+    return NextResponse.json({ endorsements: list });
+  } catch (err) {
+    return handleApiError(err, "Failed to query endorsements.");
   }
-
-  return NextResponse.json({ endorsements: db.endorsements });
 }
 
 export async function POST(req: NextRequest) {
-  const session = getServerSession();
-  if (!session || !canAccessAdmin(session.rbacRole)) {
-    return NextResponse.json(
-      {
-        error:
-          "Only Executive Council or Directorate leadership may award endorsements.",
-      },
-      { status: 403 }
-    );
-  }
-
   try {
+    const session = await getServerSession();
+    if (!session || !canEndorseMembers(session.rbacRole)) {
+      return NextResponse.json(
+        {
+          error:
+            "Unauthorized: Wing Directors, Co-Directors, Core Leads, Advisor, or Super Admin required.",
+        },
+        { status: 403 }
+      );
+    }
+
     const raw = await req.json();
     const parsed = endorsementSchema.safeParse(raw);
     if (!parsed.success) {
@@ -45,42 +41,38 @@ export async function POST(req: NextRequest) {
         {
           error:
             parsed.error.issues[0]?.message ||
-            "Recipient, badge title, and note are required.",
+            "Recipient, badge title, and technical note are required.",
         },
         { status: 400 }
       );
     }
 
-    const recipient = getMemberByUsername(parsed.data.recipientUsername);
+    const recipient = await getMemberByUsername(parsed.data.recipientUsername);
     if (!recipient) {
       return NextResponse.json(
-        { error: "Target member not found." },
+        { error: "Target AXON member does not exist." },
         { status: 404 }
       );
     }
 
-    const issuer = getMemberByUsername(session.username);
-    const endorsement = addDirectorEndorsement({
+    const endorsement = await addDirectorEndorsement({
       recipientUsername: recipient.username,
       directorName: session.name,
-      directorRole: issuer?.designation || "Directorate Lead",
+      directorRole: session.rbacRole,
       wingId: session.wingId,
       badgeTitle: parsed.data.badgeTitle,
       note: parsed.data.note,
     });
 
-    appendAuditLog(
+    await appendAuditLog(
       session.name,
       session.rbacRole,
-      "ENDORSEMENT_AWARDED",
-      `${recipient.name}: ${parsed.data.badgeTitle}`
+      "ENDORSEMENT_GRANTED",
+      `${endorsement.badgeTitle} -> @${recipient.username}`
     );
 
     return NextResponse.json({ endorsement }, { status: 201 });
-  } catch {
-    return NextResponse.json(
-      { error: "Failed to award endorsement." },
-      { status: 400 }
-    );
+  } catch (err) {
+    return handleApiError(err, "Failed to submit endorsement.");
   }
 }

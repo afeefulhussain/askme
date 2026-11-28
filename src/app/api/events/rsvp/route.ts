@@ -1,90 +1,125 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "@/lib/auth";
-import { createEventRsvpRecord, readDb } from "@/lib/db";
-import { rsvpSchema } from "@/lib/validation";
+import { handleApiError, rateLimitedResponse } from "@/lib/apiResponse";
+import { canAccessAdmin, getServerSession } from "@/lib/auth";
+import {
+  createEventRsvpRecord,
+  getEventBySlug,
+  getEventRsvps,
+} from "@/lib/db";
+import { sendEventRsvpConfirmationEmail } from "@/lib/email";
+import { enqueueEmailDispatchJob } from "@/lib/jobs";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
+import { eventRsvpSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const slug = req.nextUrl.searchParams.get("slug");
-  const session = getServerSession();
-  const db = readDb();
+  try {
+    const session = await getServerSession();
+    const slug = req.nextUrl.searchParams.get("slug") || undefined;
+    const scope = req.nextUrl.searchParams.get("scope");
 
-  const rsvps = slug ? db.rsvps.filter((r) => r.eventSlug === slug) : db.rsvps;
-  const userRegistered =
-    Boolean(slug && session) &&
-    rsvps.some(
-      (r) => r.email.toLowerCase() === session?.email.toLowerCase()
-    );
+    const all = await getEventRsvps(slug);
 
-  return NextResponse.json({
-    count: rsvps.length,
-    userRegistered,
-    rsvps: rsvps.map((r) => ({
-      id: r.id,
-      eventSlug: r.eventSlug,
-      name: r.name,
-      university: r.university,
-      createdAt: r.createdAt,
-    })),
-  });
+    // Public count + per-session check when queried for an event detail page
+    if (slug && !scope) {
+      const userRegistered = session
+        ? all.some(
+            (r) =>
+              r.email.toLowerCase() === session.email.toLowerCase() ||
+              (session.memberId && r.memberId === session.memberId)
+          )
+        : false;
+      const isAdmin = Boolean(session && canAccessAdmin(session.rbacRole));
+      return NextResponse.json({
+        count: all.length,
+        userRegistered,
+        ...(isAdmin ? { rsvps: all } : {}),
+      });
+    }
+
+    if (!session) {
+      return NextResponse.json(
+        { error: "Authentication required." },
+        { status: 401 }
+      );
+    }
+
+    if (scope === "mine" || !canAccessAdmin(session.rbacRole)) {
+      const mine = all.filter(
+        (r) =>
+          r.email.toLowerCase() === session.email.toLowerCase() ||
+          r.memberId === session.memberId
+      );
+      return NextResponse.json({ rsvps: mine, count: mine.length });
+    }
+
+    return NextResponse.json({ rsvps: all, count: all.length });
+  } catch (err) {
+    return handleApiError(err, "Failed to fetch event registrations.");
+  }
 }
 
 export async function POST(req: NextRequest) {
-  const session = getServerSession();
   try {
+    const ip = getClientIp(req.headers);
+    const rate = await checkRateLimit(`events:rsvp:${ip}`, 15, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      return rateLimitedResponse(rate);
+    }
+
+    const session = await getServerSession();
     const raw = await req.json();
-    const parsed = rsvpSchema.safeParse(raw);
+    const parsed = eventRsvpSchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || "Invalid RSVP payload." },
+        {
+          error:
+            parsed.error.issues[0]?.message ||
+            "Name, email, and event details are required.",
+        },
         { status: 400 }
       );
     }
 
-    const db = readDb();
-    const event = db.events.find(
-      (e) =>
-        e.slug === parsed.data.eventSlug &&
-        e.status !== "Pending Approval" &&
-        e.status !== "Rejected"
-    );
-    if (!event) {
-      return NextResponse.json(
-        { error: "Public event not found or awaiting approval." },
-        { status: 404 }
+    const d = parsed.data;
+    const { rsvp, alreadyRegistered } = await createEventRsvpRecord({
+      eventSlug: d.eventSlug,
+      eventTitle: d.eventTitle,
+      name: d.name,
+      email: d.email,
+      university: d.university || "UET Lahore / Partner Chapter",
+      memberId: d.memberId || session?.memberId,
+    });
+
+    if (!alreadyRegistered) {
+      const evt = await getEventBySlug(rsvp.eventSlug).catch(() => null);
+      await enqueueEmailDispatchJob(
+        `Event RSVP confirmation -> ${rsvp.email} (${rsvp.eventSlug})`,
+        () =>
+          sendEventRsvpConfirmationEmail({
+            email: rsvp.email,
+            name: rsvp.name,
+            eventTitle: rsvp.eventTitle,
+            eventSlug: rsvp.eventSlug,
+            date: evt?.date || "See event schedule",
+            time: evt?.time || "6:00 PM PKT",
+            location: evt?.location || "IMAC, UET Lahore / Live Stream",
+          })
       );
     }
 
-    const name = session?.name || parsed.data.name?.trim() || "";
-    const email = session?.email || parsed.data.email?.trim() || "";
-    const university =
-      (session ? "AXON Verified Member" : parsed.data.university?.trim()) ||
-      "UET Lahore";
-
-    if (!name || !email) {
-      return NextResponse.json(
-        { error: "Name and email are required to reserve a seat." },
-        { status: 400 }
-      );
-    }
-
-    const result = createEventRsvpRecord({
-      eventSlug: event.slug,
-      eventTitle: event.title,
-      name,
-      email,
-      university,
-      memberId: session?.memberId,
-    });
-
-    return NextResponse.json(result, {
-      status: result.alreadyRegistered ? 200 : 201,
-    });
-  } catch {
     return NextResponse.json(
-      { error: "Failed to process event RSVP." },
-      { status: 400 }
+      {
+        rsvp,
+        alreadyRegistered,
+        message: alreadyRegistered
+          ? `Your seat is already confirmed for ${rsvp.eventTitle} (Ref: ${rsvp.id.toUpperCase()}).`
+          : `Seat reserved! Confirmation queued to ${rsvp.email} (Ref: ${rsvp.id.toUpperCase()}).`,
+      },
+      { status: alreadyRegistered ? 200 : 201 }
     );
+  } catch (err) {
+    return handleApiError(err, "Failed to register event RSVP.");
   }
 }

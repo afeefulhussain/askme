@@ -7,14 +7,14 @@ import LoginFormClient from "@/components/LoginFormClient";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "OTP Portal Authentication",
+  title: "OTP & Credential Portal Authentication",
   description:
-    "Passwordless Email + 6-digit OTP verification for AXON Members, Directors, and Executive Council.",
+    "@askme.pk Sign-in and 6-digit OTP verification for AXON Members, Directors, and Executive Council.",
   robots: { index: false, follow: false },
 };
 
-export default function LoginPage() {
-  const session = getServerSession();
+export default async function LoginPage() {
+  const session = await getServerSession();
   if (session) {
     if (canAccessAdmin(session.rbacRole)) {
       redirect("/admin");

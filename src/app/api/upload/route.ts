@@ -1,7 +1,7 @@
-import fs from "fs";
-import path from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { canAccessDashboard, getServerSession } from "@/lib/auth";
+import { tryGetCloudflareContext } from "@/lib/cloudflare";
+import { getClientIp, checkRateLimit } from "@/lib/rateLimit";
 import { getSupabaseAdmin } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -28,14 +28,24 @@ function getSafeExtension(mimeType: string, originalName: string): string {
   if (mimeType === "image/webp") return ".webp";
   if (mimeType === "image/svg+xml") return ".svg";
   if (mimeType === "application/pdf") return ".pdf";
-  const ext = path.extname(originalName).toLowerCase();
+  const match = originalName.toLowerCase().match(/\.[a-z0-9]+$/);
+  const ext = match?.[0] || "";
   return [".png", ".jpg", ".jpeg", ".webp", ".svg", ".pdf"].includes(ext)
     ? ext
     : ".bin";
 }
 
 export async function POST(req: NextRequest) {
-  const session = getServerSession();
+  const ip = getClientIp(req.headers);
+  const rl = await checkRateLimit(`upload:${ip}`, 20, 60 * 1000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many file uploads. Please wait a minute and try again." },
+      { status: 429 }
+    );
+  }
+
+  const session = await getServerSession();
 
   try {
     const formData = await req.formData();
@@ -102,14 +112,15 @@ export async function POST(req: NextRequest) {
     const ownerPrefix = session?.username || "applicant";
     const ext = getSafeExtension(file.type, file.name);
     const filename = `${ownerPrefix}-${Date.now()}${ext}`;
-    const bytes = Buffer.from(await file.arrayBuffer());
+    const storagePath = `${ownerPrefix}/${filename}`;
+    const buffer = await file.arrayBuffer();
 
+    // 1. Prefer Supabase Storage when configured
     const sb = getSupabaseAdmin();
     if (sb) {
-      const storagePath = `${ownerPrefix}/${filename}`;
       const { error } = await sb.storage
         .from(bucket)
-        .upload(storagePath, bytes, {
+        .upload(storagePath, buffer, {
           contentType: file.type,
           upsert: true,
         });
@@ -121,16 +132,30 @@ export async function POST(req: NextRequest) {
           { status: 201 }
         );
       }
+      console.error("[AXON SUPABASE STORAGE ERROR]", error.message);
     }
 
-    const targetDir = path.join(process.cwd(), "public", "uploads", bucket);
-    fs.mkdirSync(targetDir, { recursive: true });
-    const targetFile = path.join(targetDir, filename);
-    fs.writeFileSync(targetFile, bytes);
+    // 2. Fallback to Cloudflare R2 Bucket binding (AXON_MEDIA) when bound in wrangler.jsonc
+    const cf = tryGetCloudflareContext();
+    if (cf?.env?.AXON_MEDIA) {
+      const r2Key = `${bucket}/${storagePath}`;
+      await cf.env.AXON_MEDIA.put(r2Key, buffer, {
+        httpMetadata: { contentType: file.type },
+      });
+      const cdnBase = process.env.AXON_MEDIA_PUBLIC_URL?.replace(/\/+$/, "");
+      const url = cdnBase ? `${cdnBase}/${r2Key}` : `/api/media/${r2Key}`;
+      return NextResponse.json(
+        { url, bucket, storage: "cloudflare-r2" },
+        { status: 201 }
+      );
+    }
 
     return NextResponse.json(
-      { url: `/uploads/${bucket}/${filename}`, bucket, storage: "local" },
-      { status: 201 }
+      {
+        error:
+          "Object storage is not configured. Set Supabase Storage credentials (NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY) or bind AXON_MEDIA R2 bucket.",
+      },
+      { status: 503 }
     );
   } catch {
     return NextResponse.json(

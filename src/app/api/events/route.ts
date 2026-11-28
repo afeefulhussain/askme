@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { handleApiError } from "@/lib/apiResponse";
 import {
   canAccessAdmin,
   canApproveEventsAndContent,
@@ -12,7 +13,6 @@ import {
   moderateEventRecord,
   paginateItems,
   queryEvents,
-  readDb,
 } from "@/lib/db";
 import { sendEventPublishedNotice } from "@/lib/email";
 import { enqueueEmailDispatchJob } from "@/lib/jobs";
@@ -21,73 +21,77 @@ import { eventCreateSchema, eventModerationSchema } from "@/lib/validation";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const session = getServerSession();
-  const params = req.nextUrl.searchParams;
-  const scope = params.get("scope");
-  const q = params.get("q") || "";
-  const category = params.get("category") || "all";
-  const wing = params.get("wing") || "all";
-  const page = Number(params.get("page") || "1") || 1;
-  const limit = Number(params.get("limit") || "12") || 12;
+  try {
+    const session = await getServerSession();
+    const params = req.nextUrl.searchParams;
+    const scope = params.get("scope");
+    const q = params.get("q") || "";
+    const category = params.get("category") || "all";
+    const wing = params.get("wing") || "all";
+    const page = Number(params.get("page") || "1") || 1;
+    const limit = Number(params.get("limit") || "12") || 12;
 
-  if (scope === "all" && session && canAccessAdmin(session.rbacRole)) {
-    const db = readDb();
-    let events =
-      isSuperAdmin(session.rbacRole) || session.rbacRole === "ADVISOR"
-        ? db.events
-        : session.rbacRole === "CORE_LEAD"
-        ? db.events.filter(
-            (e) =>
-              session.supervisedWings.includes(e.wingId) ||
-              e.submittedBy === session.name
-          )
-        : db.events.filter((e) => e.wingId === session.wingId);
+    if (scope === "all" && session && canAccessAdmin(session.rbacRole)) {
+      const allPaged = await queryEvents({
+        q,
+        includeUnapproved: true,
+        page: 1,
+        limit: 50,
+      });
 
-    if (q.trim()) {
-      const needle = q.trim().toLowerCase();
-      events = events.filter((e) =>
-        [e.title, e.location, e.speaker.name].join(" ").toLowerCase().includes(needle)
-      );
+      const scoped =
+        isSuperAdmin(session.rbacRole) || session.rbacRole === "ADVISOR"
+          ? allPaged.items
+          : session.rbacRole === "CORE_LEAD"
+          ? allPaged.items.filter(
+              (e) =>
+                session.supervisedWings.includes(e.wingId) ||
+                e.submittedBy === session.name
+            )
+          : allPaged.items.filter((e) => e.wingId === session.wingId);
+
+      const paged = paginateItems(scoped, page, limit);
+      return NextResponse.json({
+        events: paged.items,
+        total: paged.total,
+        page: paged.page,
+        totalPages: paged.totalPages,
+      });
     }
-    const paged = paginateItems(events, page, limit);
+
+    const paged = await queryEvents({
+      q,
+      category,
+      wing,
+      includeUnapproved: false,
+      page,
+      limit,
+    });
+
     return NextResponse.json({
       events: paged.items,
       total: paged.total,
       page: paged.page,
       totalPages: paged.totalPages,
     });
+  } catch (err) {
+    return handleApiError(err, "Failed to query events.");
   }
-
-  const paged = queryEvents({
-    q,
-    category,
-    wing,
-    includeUnapproved: false,
-    page,
-    limit,
-  });
-
-  return NextResponse.json({
-    events: paged.items,
-    total: paged.total,
-    page: paged.page,
-    totalPages: paged.totalPages,
-  });
 }
 
 export async function POST(req: NextRequest) {
-  const session = getServerSession();
-  if (!session || !canCreateEventProposal(session.rbacRole)) {
-    return NextResponse.json(
-      {
-        error:
-          "Access Denied: Only Core Team Leads, Advisor, or Super Admin may submit event proposals.",
-      },
-      { status: 403 }
-    );
-  }
-
   try {
+    const session = await getServerSession();
+    if (!session || !canCreateEventProposal(session.rbacRole)) {
+      return NextResponse.json(
+        {
+          error:
+            "Access Denied: Only Core Team Leads, Advisor, or Super Admin may submit event proposals.",
+        },
+        { status: 403 }
+      );
+    }
+
     const raw = await req.json();
     const parsed = eventCreateSchema.safeParse(raw);
     if (!parsed.success) {
@@ -112,7 +116,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const event = createEventProposal(
+    const event = await createEventProposal(
       session.name,
       {
         title: d.title,
@@ -135,7 +139,7 @@ export async function POST(req: NextRequest) {
       false
     );
 
-    appendAuditLog(
+    await appendAuditLog(
       session.name,
       session.rbacRole,
       "EVENT_PROPOSAL_SUBMITTED",
@@ -143,37 +147,36 @@ export async function POST(req: NextRequest) {
     );
 
     return NextResponse.json({ event }, { status: 201 });
-  } catch {
-    return NextResponse.json(
-      { error: "Failed to submit event proposal." },
-      { status: 400 }
-    );
+  } catch (err) {
+    return handleApiError(err, "Failed to submit event proposal.");
   }
 }
 
 export async function PATCH(req: NextRequest) {
-  const session = getServerSession();
-  if (!session || !canApproveEventsAndContent(session.rbacRole)) {
-    return NextResponse.json(
-      {
-        error:
-          "Access Denied: Only the Super Admin may approve or reject event proposals.",
-      },
-      { status: 403 }
-    );
-  }
-
   try {
+    const session = await getServerSession();
+    if (!session || !canApproveEventsAndContent(session.rbacRole)) {
+      return NextResponse.json(
+        {
+          error:
+            "Access Denied: Only the Super Admin may approve or reject event proposals.",
+        },
+        { status: 403 }
+      );
+    }
+
     const raw = await req.json();
     const parsed = eventModerationSchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || "Invalid moderation payload." },
+        {
+          error: parsed.error.issues[0]?.message || "Invalid moderation payload.",
+        },
         { status: 400 }
       );
     }
 
-    const updated = moderateEventRecord(
+    const updated = await moderateEventRecord(
       parsed.data.id,
       parsed.data.status,
       session.name,
@@ -187,7 +190,7 @@ export async function PATCH(req: NextRequest) {
       updated.status === "Registrations Open" ||
       updated.status === "Scheduled"
     ) {
-      enqueueEmailDispatchJob(
+      await enqueueEmailDispatchJob(
         `Event announcement -> ${updated.title}`,
         () =>
           sendEventPublishedNotice({
@@ -200,10 +203,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     return NextResponse.json({ event: updated });
-  } catch {
-    return NextResponse.json(
-      { error: "Failed to moderate event proposal." },
-      { status: 400 }
-    );
+  } catch (err) {
+    return handleApiError(err, "Failed to moderate event proposal.");
   }
 }

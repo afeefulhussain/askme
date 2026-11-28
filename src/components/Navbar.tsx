@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import type { SessionUser } from "@/lib/types";
 import { canAccessAdmin, canAccessDashboard } from "@/lib/rbac";
+import ThemeToggle from "@/components/ThemeToggle";
 
 export default function Navbar() {
   const pathname = usePathname();
@@ -80,17 +81,15 @@ export default function Navbar() {
   };
 
   return (
-    <header className="sticky top-0 z-50 w-full bg-void-400/95 backdrop-blur-md border-b border-void-border no-print">
-      {/* Top micro-bar: Institutional origin & session status */}
-      <div className="border-b border-void-border/60 bg-void-subtle/50 px-4 py-1 text-[11px] font-mono text-slate-400">
+    <header className="sticky top-0 z-50 w-full bg-void/95 backdrop-blur-md border-b border-void-border no-print">
+      {/* Top micro-bar */}
+      <div className="border-b border-void-border bg-void-subtle/70 px-4 py-1 text-[11px] font-mono text-ink-muted">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-circuit-green animate-pulse shrink-0"></span>
+            <span className="inline-block w-1.5 h-1.5 rounded-full bg-circuit-green shrink-0"></span>
             <span className="truncate">UET LAHORE // IMAC NODE 01</span>
-            <span className="hidden sm:inline text-slate-600">|</span>
-            <span className="hidden sm:inline text-slate-400">
-              INDEPENDENT UMBRELLA NETWORK
-            </span>
+            <span className="hidden sm:inline opacity-40">|</span>
+            <span className="hidden sm:inline">INDEPENDENT UMBRELLA NETWORK</span>
           </div>
           <div className="flex items-center gap-3 text-[10px] shrink-0">
             {sessionUser ? (
@@ -101,15 +100,15 @@ export default function Navbar() {
                       ? "/admin"
                       : "/dashboard"
                   }
-                  className="text-circuit-green hover:text-white transition-colors font-semibold uppercase"
+                  className="text-circuit-green hover:underline font-semibold uppercase"
                 >
                   {sessionUser.name} ({sessionUser.memberId})
                 </Link>
-                <span className="text-slate-600">|</span>
+                <span className="opacity-40">|</span>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="text-slate-400 hover:text-red-400 transition-colors inline-flex items-center gap-1"
+                  className="text-ink-muted hover:text-red-500 transition-colors inline-flex items-center gap-1"
                 >
                   <LogOut className="w-3 h-3" />
                   <span>SIGN OUT</span>
@@ -118,9 +117,9 @@ export default function Navbar() {
             ) : (
               <Link
                 href="/login"
-                className="text-slate-400 hover:text-white transition-colors"
+                className="text-ink-muted hover:text-ink transition-colors"
               >
-                OTP PORTAL LOGIN
+                @ASKME.PK PORTAL LOGIN
               </Link>
             )}
           </div>
@@ -132,7 +131,7 @@ export default function Navbar() {
         <div className="flex items-center justify-between h-16">
           {/* Logo & Brand Identity */}
           <Link href="/" className="flex items-center gap-3 group">
-            <div className="w-9 h-9 rounded bg-void-card border border-void-border flex items-center justify-center p-1 shadow-sm group-hover:border-cyan-axon/60 transition-colors">
+            <div className="w-9 h-9 rounded bg-void-card border border-void-border flex items-center justify-center p-1 group-hover:border-cyan-axon/60 transition-colors">
               <Image
                 src="/assets/axon-mark.svg"
                 alt="AXON Brand Mark"
@@ -143,10 +142,10 @@ export default function Navbar() {
               />
             </div>
             <div className="flex flex-col">
-              <span className="font-serif text-lg font-bold tracking-tight text-white group-hover:text-cyan-axon transition-colors">
+              <span className="font-serif text-lg font-bold tracking-tight text-ink group-hover:text-cyan-axon transition-colors">
                 AXON
               </span>
-              <span className="text-[10px] font-mono tracking-wider text-slate-400 uppercase -mt-1">
+              <span className="text-[10px] font-mono tracking-wider text-ink-muted uppercase -mt-1">
                 Together We Transmit
               </span>
             </div>
@@ -161,8 +160,8 @@ export default function Navbar() {
               href="/about"
               className={`px-3 py-1.5 text-xs font-mono uppercase tracking-wider rounded transition-colors ${
                 pathname === "/about"
-                  ? "text-cyan-axon bg-void-card"
-                  : "text-slate-300 hover:text-white hover:bg-void-card"
+                  ? "text-cyan-axon bg-void-subtle"
+                  : "text-slate-700 dark:text-slate-300 hover:text-ink hover:bg-void-subtle"
               }`}
             >
               About
@@ -171,8 +170,8 @@ export default function Navbar() {
               href="/wings"
               className={`px-3 py-1.5 text-xs font-mono uppercase tracking-wider rounded transition-colors ${
                 pathname?.startsWith("/wings")
-                  ? "text-cyan-axon bg-void-card"
-                  : "text-slate-300 hover:text-white hover:bg-void-card"
+                  ? "text-cyan-axon bg-void-subtle"
+                  : "text-slate-700 dark:text-slate-300 hover:text-ink hover:bg-void-subtle"
               }`}
             >
               11 Directorates
@@ -181,8 +180,8 @@ export default function Navbar() {
               href="/events"
               className={`px-3 py-1.5 text-xs font-mono uppercase tracking-wider rounded transition-colors ${
                 pathname?.startsWith("/events")
-                  ? "text-cyan-axon bg-void-card"
-                  : "text-slate-300 hover:text-white hover:bg-void-card"
+                  ? "text-cyan-axon bg-void-subtle"
+                  : "text-slate-700 dark:text-slate-300 hover:text-ink hover:bg-void-subtle"
               }`}
             >
               Events
@@ -191,8 +190,8 @@ export default function Navbar() {
               href="/projects"
               className={`px-3 py-1.5 text-xs font-mono uppercase tracking-wider rounded transition-colors ${
                 pathname?.startsWith("/projects")
-                  ? "text-cyan-axon bg-void-card"
-                  : "text-slate-300 hover:text-white hover:bg-void-card"
+                  ? "text-cyan-axon bg-void-subtle"
+                  : "text-slate-700 dark:text-slate-300 hover:text-ink hover:bg-void-subtle"
               }`}
             >
               Projects
@@ -201,20 +200,20 @@ export default function Navbar() {
               href="/blogs"
               className={`px-3 py-1.5 text-xs font-mono uppercase tracking-wider rounded transition-colors ${
                 pathname?.startsWith("/blogs")
-                  ? "text-cyan-axon bg-void-card"
-                  : "text-slate-300 hover:text-white hover:bg-void-card"
+                  ? "text-cyan-axon bg-void-subtle"
+                  : "text-slate-700 dark:text-slate-300 hover:text-ink hover:bg-void-subtle"
               }`}
             >
-              Research & Blogs
+              Research &amp; Blogs
             </Link>
 
-            {/* Discreet Utilities Dropdown (Blueprint Section 8.2) */}
+            {/* Discreet Utilities Dropdown */}
             <div className="relative" ref={dropdownRef}>
               <button
                 type="button"
                 aria-expanded={utilitiesOpen}
                 onClick={() => setUtilitiesOpen((prev) => !prev)}
-                className="px-3 py-1.5 text-xs font-mono uppercase tracking-wider text-slate-400 hover:text-white hover:bg-void-card rounded flex items-center gap-1 transition-colors"
+                className="px-3 py-1.5 text-xs font-mono uppercase tracking-wider text-ink-muted hover:text-ink hover:bg-void-subtle rounded flex items-center gap-1 transition-colors"
               >
                 <span>More</span>
                 <ChevronDown
@@ -225,32 +224,32 @@ export default function Navbar() {
               </button>
 
               {utilitiesOpen && (
-                <div className="absolute right-0 mt-2 w-64 rounded-md bg-void-card border border-void-border shadow-2xl p-2 text-xs font-mono z-50">
-                  <div className="text-[10px] text-slate-500 uppercase px-3 py-1 border-b border-void-border/50">
-                    Utilities & Portals
+                <div className="absolute right-0 mt-2 w-64 rounded-lg bg-void-card border border-void-border p-2 text-xs font-mono z-50">
+                  <div className="text-[10px] text-ink-muted uppercase px-3 py-1 border-b border-void-border">
+                    Utilities &amp; Portals
                   </div>
                   <Link
                     href="/verify"
                     onClick={() => setUtilitiesOpen(false)}
-                    className="flex items-center gap-2.5 px-3 py-2 text-slate-200 hover:text-cyan-axon hover:bg-void-50 rounded mt-1"
+                    className="flex items-center gap-2.5 px-3 py-2 text-ink hover:text-cyan-axon hover:bg-void-subtle rounded mt-1"
                   >
                     <ShieldCheck className="w-4 h-4 text-cyan-axon shrink-0" />
                     <div>
                       <div className="font-semibold">Verify Credential</div>
-                      <div className="text-[10px] text-slate-400">
-                        Certificate & Member ID Audit
+                      <div className="text-[10px] text-ink-muted">
+                        Certificate &amp; Member ID Audit
                       </div>
                     </div>
                   </Link>
                   <Link
                     href="/talent"
                     onClick={() => setUtilitiesOpen(false)}
-                    className="flex items-center gap-2.5 px-3 py-2 text-slate-200 hover:text-white hover:bg-void-50 rounded mt-1"
+                    className="flex items-center gap-2.5 px-3 py-2 text-ink hover:text-cyan-axon hover:bg-void-subtle rounded mt-1"
                   >
                     <Users className="w-4 h-4 text-cyan-axon shrink-0" />
                     <div>
                       <div className="font-semibold">Talent Directory</div>
-                      <div className="text-[10px] text-slate-400">
+                      <div className="text-[10px] text-ink-muted">
                         Verified Member Portfolios
                       </div>
                     </div>
@@ -258,25 +257,25 @@ export default function Navbar() {
                   <Link
                     href="/dashboard"
                     onClick={() => setUtilitiesOpen(false)}
-                    className="flex items-center gap-2.5 px-3 py-2 text-slate-200 hover:text-white hover:bg-void-50 rounded mt-1"
+                    className="flex items-center gap-2.5 px-3 py-2 text-ink hover:text-cyan-axon hover:bg-void-subtle rounded mt-1"
                   >
                     <UserCheck className="w-4 h-4 text-circuit-green shrink-0" />
                     <div>
                       <div className="font-semibold">Member Dashboard</div>
-                      <div className="text-[10px] text-slate-400">
-                        Digital ID & Portfolio Builder
+                      <div className="text-[10px] text-ink-muted">
+                        Digital ID &amp; Portfolio Builder
                       </div>
                     </div>
                   </Link>
                   <Link
                     href="/admin"
                     onClick={() => setUtilitiesOpen(false)}
-                    className="flex items-center gap-2.5 px-3 py-2 text-slate-200 hover:text-white hover:bg-void-50 rounded mt-1"
+                    className="flex items-center gap-2.5 px-3 py-2 text-ink hover:text-cyan-axon hover:bg-void-subtle rounded mt-1"
                   >
-                    <Terminal className="w-4 h-4 text-slate-400 shrink-0" />
+                    <Terminal className="w-4 h-4 text-ink-muted shrink-0" />
                     <div>
                       <div className="font-semibold">Admin Console</div>
-                      <div className="text-[10px] text-slate-400">
+                      <div className="text-[10px] text-ink-muted">
                         Executive Council Moderation
                       </div>
                     </div>
@@ -286,12 +285,13 @@ export default function Navbar() {
             </div>
           </nav>
 
-          {/* Right Action CTAs */}
-          <div className="hidden sm:flex items-center gap-3">
+          {/* Right Action CTAs + Theme Toggle */}
+          <div className="hidden sm:flex items-center gap-2.5">
+            <ThemeToggle />
             {sessionUser && canAccessDashboard(sessionUser.rbacRole) ? (
               <Link
                 href="/dashboard"
-                className="px-4 py-2 text-xs font-mono uppercase tracking-wider text-void-500 bg-cyan-axon hover:bg-cyan-300 font-semibold rounded transition-all shadow-[0_0_15px_rgba(0,240,255,0.25)] flex items-center gap-1.5"
+                className="px-4 py-2 text-xs font-mono uppercase tracking-wider text-white dark:text-[#07090E] bg-cyan-axon hover:opacity-90 font-semibold rounded transition-opacity flex items-center gap-1.5"
               >
                 <span>Dashboard</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
@@ -299,7 +299,7 @@ export default function Navbar() {
             ) : (
               <Link
                 href="/join"
-                className="px-4 py-2 text-xs font-mono uppercase tracking-wider text-void-500 bg-cyan-axon hover:bg-cyan-300 font-semibold rounded transition-all shadow-[0_0_15px_rgba(0,240,255,0.25)] flex items-center gap-1.5"
+                className="px-4 py-2 text-xs font-mono uppercase tracking-wider text-white dark:text-[#07090E] bg-cyan-axon hover:opacity-90 font-semibold rounded transition-opacity flex items-center gap-1.5"
               >
                 <span>Join AXON</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
@@ -307,13 +307,14 @@ export default function Navbar() {
             )}
           </div>
 
-          {/* Mobile menu button */}
-          <div className="flex md:hidden">
+          {/* Mobile controls */}
+          <div className="flex md:hidden items-center gap-2">
+            <ThemeToggle compact />
             <button
               type="button"
               aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
               onClick={() => setMobileMenuOpen((prev) => !prev)}
-              className="p-2 text-slate-400 hover:text-white"
+              className="p-2 text-ink-muted hover:text-ink"
             >
               {mobileMenuOpen ? (
                 <X className="w-6 h-6" />
@@ -327,50 +328,50 @@ export default function Navbar() {
 
       {/* Mobile menu dropdown */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-void-border bg-void-card/95 px-4 pt-3 pb-6 space-y-2 font-mono text-sm">
+        <div className="md:hidden border-t border-void-border bg-void-card px-4 pt-3 pb-6 space-y-2 font-mono text-sm">
           <Link
             href="/about"
             onClick={() => setMobileMenuOpen(false)}
-            className="block py-2 text-slate-200 hover:text-cyan-axon"
+            className="block py-2 text-ink hover:text-cyan-axon"
           >
             About AXON
           </Link>
           <Link
             href="/wings"
             onClick={() => setMobileMenuOpen(false)}
-            className="block py-2 text-slate-200 hover:text-cyan-axon"
+            className="block py-2 text-ink hover:text-cyan-axon"
           >
             11 Directorates
           </Link>
           <Link
             href="/events"
             onClick={() => setMobileMenuOpen(false)}
-            className="block py-2 text-slate-200 hover:text-cyan-axon"
+            className="block py-2 text-ink hover:text-cyan-axon"
           >
-            Events & Workshops
+            Events &amp; Workshops
           </Link>
           <Link
             href="/projects"
             onClick={() => setMobileMenuOpen(false)}
-            className="block py-2 text-slate-200 hover:text-cyan-axon"
+            className="block py-2 text-ink hover:text-cyan-axon"
           >
             Student Projects
           </Link>
           <Link
             href="/blogs"
             onClick={() => setMobileMenuOpen(false)}
-            className="block py-2 text-slate-200 hover:text-cyan-axon"
+            className="block py-2 text-ink hover:text-cyan-axon"
           >
-            Research & Blogs
+            Research &amp; Blogs
           </Link>
           <Link
             href="/talent"
             onClick={() => setMobileMenuOpen(false)}
-            className="block py-2 text-slate-200 hover:text-cyan-axon"
+            className="block py-2 text-ink hover:text-cyan-axon"
           >
             Talent Directory
           </Link>
-          <div className="pt-2 border-t border-void-border/50">
+          <div className="pt-2 border-t border-void-border">
             <Link
               href="/verify"
               onClick={() => setMobileMenuOpen(false)}
@@ -382,15 +383,15 @@ export default function Navbar() {
             <Link
               href="/dashboard"
               onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center gap-2 py-2 text-slate-200"
+              className="flex items-center gap-2 py-2 text-ink"
             >
               <UserCheck className="w-4 h-4 text-circuit-green" />
-              <span>Member Dashboard & Digital ID</span>
+              <span>Member Dashboard &amp; Digital ID</span>
             </Link>
             <Link
               href="/admin"
               onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center gap-2 py-2 text-slate-400"
+              className="flex items-center gap-2 py-2 text-ink-muted"
             >
               <Terminal className="w-4 h-4" />
               <span>Admin Management Console</span>
@@ -400,7 +401,7 @@ export default function Navbar() {
             <Link
               href="/join"
               onClick={() => setMobileMenuOpen(false)}
-              className="block w-full py-2.5 text-center text-xs font-mono uppercase bg-cyan-axon text-void-500 font-semibold rounded"
+              className="block w-full py-2.5 text-center text-xs font-mono uppercase bg-cyan-axon text-white dark:text-[#07090E] font-semibold rounded"
             >
               Join AXON Network
             </Link>

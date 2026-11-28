@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "axon-askme-portal",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2025-05-05",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "axon-askme-portal"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "NEXT_PUBLIC_SITE_URL": "https://askme.pk",
+    "AXON_FROM_EMAIL": "AXON Council <axon@askme.pk>"
+  }
+  // Optional Cloudflare R2 object storage binding for uploaded avatars/posters:
+  // "r2_buckets": [
+  //   {
+  //     "binding": "AXON_MEDIA",
+  //     "bucket_name": "axon-media"
+  //   }
+  // ]
+}

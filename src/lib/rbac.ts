@@ -17,6 +17,20 @@ export function canSubmitBlogs(role: PortalRole): boolean {
   return canAccessDashboard(role);
 }
 
+export function canWriteBlogs(role: PortalRole): boolean {
+  return canSubmitBlogs(role);
+}
+
+export function canEndorseMembers(role: PortalRole): boolean {
+  return (
+    role === "CO_DIRECTOR" ||
+    role === "DIRECTOR" ||
+    role === "CORE_LEAD" ||
+    role === "ADVISOR" ||
+    role === "SUPER_ADMIN"
+  );
+}
+
 export function canAccessAdmin(role: PortalRole): boolean {
   return (
     role === "CO_DIRECTOR" ||

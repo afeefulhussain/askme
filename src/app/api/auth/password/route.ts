@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { handleApiError } from "@/lib/apiResponse";
 import { canResetPasswords, getServerSession } from "@/lib/auth";
 import { setMemberPasswordHash } from "@/lib/db";
 import { adminPasswordResetSchema } from "@/lib/validation";
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
  * directors, co-directors, and core leads. Only SUPER_ADMIN is permitted.
  */
 async function handlePasswordMutation(req: NextRequest) {
-  const session = getServerSession();
+  const session = await getServerSession();
   if (!session) {
     return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   }
@@ -42,7 +43,7 @@ async function handlePasswordMutation(req: NextRequest) {
       );
     }
 
-    const updated = setMemberPasswordHash(
+    const updated = await setMemberPasswordHash(
       parsed.data.username,
       parsed.data.newPassword,
       session.name,
@@ -52,11 +53,8 @@ async function handlePasswordMutation(req: NextRequest) {
       return NextResponse.json({ error: "Member not found." }, { status: 404 });
     }
     return NextResponse.json({ success: true, member: updated });
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid password governance request." },
-      { status: 400 }
-    );
+  } catch (err) {
+    return handleApiError(err, "Invalid password governance request.");
   }
 }
 

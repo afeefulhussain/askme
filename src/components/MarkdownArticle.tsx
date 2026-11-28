@@ -8,12 +8,11 @@ interface MarkdownArticleProps {
 }
 
 function renderInline(text: string): React.ReactNode[] {
-  // Split inline bold (**text**) and inline code (`code`) safely
   const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return tokens.map((token, idx) => {
     if (token.startsWith("**") && token.endsWith("**")) {
       return (
-        <strong key={idx} className="font-semibold text-white">
+        <strong key={idx} className="font-semibold text-ink">
           {token.slice(2, -2)}
         </strong>
       );
@@ -42,13 +41,13 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
   };
 
   return (
-    <div className="my-6 rounded-lg overflow-hidden border border-void-border bg-[#07090E]">
-      <div className="flex items-center justify-between px-4 py-2 bg-void-subtle/70 border-b border-void-border font-mono text-[11px] text-slate-400">
+    <div className="my-6 rounded-lg overflow-hidden border border-void-border bg-void-card">
+      <div className="flex items-center justify-between px-4 py-2 bg-void-subtle border-b border-void-border font-mono text-[11px] text-ink-muted">
         <span className="uppercase text-cyan-axon">{language || "code"}</span>
         <button
           type="button"
           onClick={handleCopy}
-          className="flex items-center gap-1.5 hover:text-white transition-colors"
+          className="flex items-center gap-1.5 hover:text-ink transition-colors"
         >
           {copied ? (
             <>
@@ -63,7 +62,7 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
           )}
         </button>
       </div>
-      <pre className="p-4 overflow-x-auto text-xs font-mono text-slate-200 leading-relaxed">
+      <pre className="p-4 overflow-x-auto text-xs font-mono text-ink leading-relaxed">
         <code>{code}</code>
       </pre>
     </div>
@@ -78,7 +77,6 @@ export default function MarkdownArticle({ content }: MarkdownArticleProps) {
   while (i < lines.length) {
     const line = lines[i];
 
-    // Fenced code block
     if (line.trim().startsWith("```")) {
       const lang = line.trim().slice(3).trim();
       const codeLines: string[] = [];
@@ -94,12 +92,11 @@ export default function MarkdownArticle({ content }: MarkdownArticleProps) {
       continue;
     }
 
-    // Headings
     if (line.startsWith("### ")) {
       blocks.push(
         <h3
           key={`h3-${i}`}
-          className="font-serif text-xl sm:text-2xl font-bold text-white mt-8 mb-3"
+          className="font-serif text-xl sm:text-2xl font-bold text-ink mt-8 mb-3"
         >
           {renderInline(line.slice(4))}
         </h3>
@@ -112,7 +109,7 @@ export default function MarkdownArticle({ content }: MarkdownArticleProps) {
       blocks.push(
         <h2
           key={`h2-${i}`}
-          className="font-serif text-2xl sm:text-3xl font-bold text-white mt-10 mb-4"
+          className="font-serif text-2xl sm:text-3xl font-bold text-ink mt-10 mb-4"
         >
           {renderInline(line.slice(3))}
         </h2>
@@ -121,12 +118,11 @@ export default function MarkdownArticle({ content }: MarkdownArticleProps) {
       continue;
     }
 
-    // Blockquote
     if (line.startsWith("> ")) {
       blocks.push(
         <blockquote
           key={`bq-${i}`}
-          className="my-5 border-l-2 border-cyan-axon bg-void-card/70 px-4 py-3 text-sm text-slate-200 italic font-serif rounded-r"
+          className="my-5 border-l-2 border-cyan-axon bg-void-card px-4 py-3 text-sm text-slate-800 dark:text-slate-200 italic font-serif rounded-r"
         >
           {renderInline(line.slice(2))}
         </blockquote>
@@ -135,7 +131,6 @@ export default function MarkdownArticle({ content }: MarkdownArticleProps) {
       continue;
     }
 
-    // Unordered list
     if (line.trim().startsWith("- ")) {
       const listItems: string[] = [];
       while (i < lines.length && lines[i].trim().startsWith("- ")) {
@@ -143,7 +138,10 @@ export default function MarkdownArticle({ content }: MarkdownArticleProps) {
         i++;
       }
       blocks.push(
-        <ul key={`ul-${i}`} className="my-4 space-y-2 list-disc pl-6 text-slate-300">
+        <ul
+          key={`ul-${i}`}
+          className="my-4 space-y-2 list-disc pl-6 text-slate-700 dark:text-slate-300"
+        >
           {listItems.map((item, idx) => (
             <li key={idx}>{renderInline(item)}</li>
           ))}
@@ -152,7 +150,6 @@ export default function MarkdownArticle({ content }: MarkdownArticleProps) {
       continue;
     }
 
-    // Ordered list
     if (/^\d+\.\s/.test(line.trim())) {
       const listItems: string[] = [];
       while (i < lines.length && /^\d+\.\s/.test(lines[i].trim())) {
@@ -160,7 +157,10 @@ export default function MarkdownArticle({ content }: MarkdownArticleProps) {
         i++;
       }
       blocks.push(
-        <ol key={`ol-${i}`} className="my-4 space-y-2 list-decimal pl-6 text-slate-300">
+        <ol
+          key={`ol-${i}`}
+          className="my-4 space-y-2 list-decimal pl-6 text-slate-700 dark:text-slate-300"
+        >
           {listItems.map((item, idx) => (
             <li key={idx}>{renderInline(item)}</li>
           ))}
@@ -169,15 +169,16 @@ export default function MarkdownArticle({ content }: MarkdownArticleProps) {
       continue;
     }
 
-    // Blank line
     if (!line.trim()) {
       i++;
       continue;
     }
 
-    // Paragraph
     blocks.push(
-      <p key={`p-${i}`} className="text-slate-300 leading-relaxed my-4">
+      <p
+        key={`p-${i}`}
+        className="text-slate-700 dark:text-slate-300 leading-relaxed my-4"
+      >
         {renderInline(line)}
       </p>
     );

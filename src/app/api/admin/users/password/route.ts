@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { handleApiError } from "@/lib/apiResponse";
 import { canResetPasswords, getServerSession } from "@/lib/auth";
 import { setMemberPasswordHash } from "@/lib/db";
 import { adminPasswordResetSchema } from "@/lib/validation";
@@ -6,7 +7,7 @@ import { adminPasswordResetSchema } from "@/lib/validation";
 export const dynamic = "force-dynamic";
 
 export async function PATCH(req: NextRequest) {
-  const session = getServerSession();
+  const session = await getServerSession();
   if (!session) {
     return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   }
@@ -35,7 +36,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const updated = setMemberPasswordHash(
+    const updated = await setMemberPasswordHash(
       parsed.data.username,
       parsed.data.newPassword,
       session.name,
@@ -54,10 +55,7 @@ export async function PATCH(req: NextRequest) {
       member: updated,
       message: `Password updated for @${updated.username} (${updated.email}).`,
     });
-  } catch {
-    return NextResponse.json(
-      { error: "Failed to reset password." },
-      { status: 400 }
-    );
+  } catch (err) {
+    return handleApiError(err, "Failed to reset password.");
   }
 }

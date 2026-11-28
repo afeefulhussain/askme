@@ -1,11 +1,14 @@
 import { permanentRedirect } from "next/navigation";
 
 interface PageProps {
-  params: {
+  params: Promise<{
     username: string;
-  };
+  }>;
 }
 
-export default function LegacyMemberPortfolioRedirect({ params }: PageProps) {
-  permanentRedirect(`/portfolio/${encodeURIComponent(params.username)}`);
+export default async function LegacyMemberPortfolioRedirect({
+  params,
+}: PageProps) {
+  const { username } = await params;
+  permanentRedirect(`/portfolio/${encodeURIComponent(username)}`);
 }

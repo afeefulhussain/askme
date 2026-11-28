@@ -2,38 +2,89 @@
 @tailwind components;
 @tailwind utilities;
 
+/* MANDATORY: Support both Light & Dark schemes via CSS custom properties + color-scheme */
 :root {
-  --background: #0A0D14;
-  --foreground: #F8FAFC;
+  color-scheme: light dark;
+
+  /* Minimalist Light Theme Tokens (default / .light) */
+  --axon-bg: #FFFFFF;
+  --axon-bg-alt: #F8FAFC;
+  --axon-card: #FAFAFA;
+  --axon-subtle: #F1F5F9;
+  --axon-input: #FFFFFF;
+  --axon-hover: #F1F5F9;
+  --axon-border: #E2E8F0;
+  --axon-fg: #0A0D14;
+  --axon-fg-muted: #475569;
+  --axon-accent: #0284C7;
+  --axon-accent-glow: rgba(2, 132, 199, 0.08);
+  --axon-green: #047857;
+  --axon-green-glow: rgba(4, 120, 87, 0.08);
+  --axon-grid-line: rgba(15, 23, 42, 0.04);
+
+  --scrollbar-track: #F1F5F9;
+  --scrollbar-thumb: #94A3B8;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  accent-color: var(--axon-accent);
+}
+
+:root.light,
+html.light {
+  color-scheme: light;
+}
+
+:root.dark,
+html.dark {
+  color-scheme: dark;
+
+  /* Terminal Void Dark Theme Tokens */
+  --axon-bg: #0A0D14;
+  --axon-bg-alt: #07090E;
+  --axon-card: #0D121D;
+  --axon-subtle: #141B29;
+  --axon-input: #0A0D14;
+  --axon-hover: #1A2234;
+  --axon-border: #1E2738;
+  --axon-fg: #F8FAFC;
+  --axon-fg-muted: #94A3B8;
+  --axon-accent: #00F0FF;
+  --axon-accent-glow: rgba(0, 240, 255, 0.12);
+  --axon-green: #10B981;
+  --axon-green-glow: rgba(16, 185, 129, 0.12);
+  --axon-grid-line: rgba(255, 255, 255, 0.03);
+
+  --scrollbar-track: #0A0D14;
+  --scrollbar-thumb: #334155;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  accent-color: var(--axon-accent);
 }
 
 body {
-  color: var(--foreground);
-  background: var(--background);
+  color: var(--axon-fg);
+  background: var(--axon-bg);
   font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   overflow-x: hidden;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Subtle blueprint grid */
+/* Subtle minimalist blueprint grid */
 .tech-grid {
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
-  background-size: 32px 32px;
+    linear-gradient(to right, var(--axon-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--axon-grid-line) 1px, transparent 1px);
+  background-size: 36px 36px;
 }
 
-/* High-contrast hairline borders */
+/* Crisp 1px hairline borders */
 .tech-border {
-  border: 1px solid #1E2738;
+  border: 1px solid var(--axon-border);
 }
 
 .tech-border-hover:hover {
-  border-color: rgba(0, 240, 255, 0.4);
+  border-color: var(--axon-accent);
 }
 
-/* Institutional stamp styling */
 .institutional-badge {
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -45,7 +96,7 @@ body {
   font-family: "Times New Roman", var(--font-serif), Georgia, serif;
 }
 
-/* Native <dialog> modal scroll-containment & backdrop rules (modern web guidance) */
+/* Native <dialog> scroll containment without mutating html/body overflow */
 dialog:modal {
   overscroll-behavior: contain;
 }
@@ -53,14 +104,29 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background-color: rgba(15, 23, 42, 0.42);
+  background-color: rgba(10, 13, 20, 0.45);
   backdrop-filter: blur(4px);
 }
 
-/* Accessible focus outlines across dark & light editorial surfaces */
+/* Accessible focus outlines across dark & light themes */
 :focus-visible {
-  outline: 2px solid #0284c7;
+  outline: 2px solid var(--axon-accent);
   outline-offset: 2px;
+}
+
+/* Fallback scrollbar theming for engines lacking scrollbar-color */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 5px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -71,25 +137,6 @@ dialog::backdrop {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
-}
-
-/* Custom scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: #0A0D14;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #1E2738;
-  border-radius: 3px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #334155;
 }
 
 @media print {

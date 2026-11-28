@@ -12,7 +12,6 @@ import {
   Save,
   CheckCircle,
   Eye,
-  Github,
   Plus,
   FileText,
   Clock,
@@ -21,7 +20,9 @@ import {
   Lock,
   Upload,
 } from "lucide-react";
+import { GitHubIcon } from "@/components/BrandIcons";
 import DigitalIdCard from "@/components/DigitalIdCard";
+import ThemeToggle from "@/components/ThemeToggle";
 import type {
   BlogPost,
   PortfolioTheme,
@@ -125,32 +126,32 @@ export default function MemberDashboardClient({
   if (member.rbacRole === "PENDING_APPLICANT") {
     return (
       <div className="max-w-3xl mx-auto px-4 py-16 font-mono text-xs">
-        <div className="p-8 rounded-2xl bg-void-card border border-yellow-500/40 text-center space-y-5">
-          <div className="w-12 h-12 rounded-full bg-yellow-500/10 border border-yellow-500/40 text-yellow-400 flex items-center justify-center mx-auto">
+        <div className="p-8 rounded-2xl bg-void-card border border-amber-500/40 text-center space-y-5">
+          <div className="w-12 h-12 rounded-full bg-amber-500/10 border border-amber-500/40 text-amber-500 flex items-center justify-center mx-auto">
             <Lock className="w-6 h-6" />
           </div>
-          <div className="inline-block px-3 py-1 rounded bg-yellow-500/15 text-yellow-400 border border-yellow-500/30 font-bold uppercase text-[11px]">
+          <div className="inline-block px-3 py-1 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 font-bold uppercase text-[11px]">
             RBAC STATUS: PENDING APPLICANT
           </div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-white font-sans">
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-ink font-sans">
             Application Under Council Review
           </h1>
-          <p className="text-sm text-slate-300 font-sans leading-relaxed max-w-xl mx-auto">
-            Hello <strong>{member.name}</strong> ({member.email}). Your
-            application for <strong>{member.wing}</strong> is currently pending
+          <p className="text-sm text-slate-700 dark:text-slate-300 font-sans leading-relaxed max-w-xl mx-auto">
+            Hello <strong className="text-ink">{member.name}</strong> ({member.email}). Your
+            application for <strong className="text-ink">{member.wing}</strong> is currently pending
             approval. Digital ID generation, project submissions, and file
             uploads unlock automatically once inducted.
           </p>
           <div className="pt-2 flex flex-wrap justify-center gap-3">
             <Link
               href="/wings"
-              className="px-5 py-2.5 bg-void-subtle border border-void-border text-slate-200 rounded hover:border-cyan-axon"
+              className="px-5 py-2.5 bg-void-subtle border border-void-border text-ink rounded hover:border-cyan-axon"
             >
               Browse 11 Wings
             </Link>
             <Link
               href="/events"
-              className="px-5 py-2.5 bg-cyan-axon text-void-500 font-bold uppercase rounded"
+              className="px-5 py-2.5 bg-cyan-axon text-white dark:text-[#07090E] font-bold uppercase rounded"
             >
               Attend Open Workshops
             </Link>
@@ -350,16 +351,16 @@ export default function MemberDashboardClient({
               AUTHENTICATED SESSION // {formatRbacLabel(member.rbacRole).toUpperCase()}
             </span>
           </div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-white font-sans">
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-ink font-sans">
             Member Operations Workspace
           </h1>
-          <p className="text-slate-400 text-xs mt-0.5">
-            Signed in as <strong className="text-white">{member.name}</strong> (
+          <p className="text-ink-muted text-xs mt-0.5">
+            Signed in as <strong className="text-ink">{member.name}</strong> (
             {member.memberId}) — {member.wing}
           </p>
-          {/* Internal-only reporting visibility (hidden from public pages) */}
+          {/* Internal-only reporting visibility */}
           {member.reportsTo && (
-            <div className="mt-2 inline-flex items-center gap-2 px-2.5 py-1 rounded bg-void-card border border-void-border text-[11px] text-slate-300">
+            <div className="mt-2 inline-flex items-center gap-2 px-2.5 py-1 rounded bg-void-card border border-void-border text-[11px] text-slate-700 dark:text-slate-300">
               <span className="text-cyan-axon font-semibold">
                 INTERNAL SUPERVISION LINE:
               </span>
@@ -368,10 +369,11 @@ export default function MemberDashboardClient({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <ThemeToggle compact />
           <Link
             href={`/portfolio/${member.username}`}
-            className="px-4 py-2 bg-void-subtle border border-void-border hover:border-cyan-axon text-slate-200 rounded flex items-center gap-1.5 transition-colors"
+            className="px-4 py-2 bg-void-subtle border border-void-border hover:border-cyan-axon text-ink rounded flex items-center gap-1.5 transition-colors"
           >
             <Eye className="w-3.5 h-3.5 text-cyan-axon" />
             <span>Public Portfolio</span>
@@ -388,7 +390,7 @@ export default function MemberDashboardClient({
           {canAccessAdmin(member.rbacRole) && (
             <Link
               href="/admin"
-              className="px-4 py-2 bg-cyan-axon text-void-500 font-bold rounded hover:bg-cyan-300 transition-colors"
+              className="px-4 py-2 bg-cyan-axon text-white dark:text-[#07090E] font-bold rounded hover:opacity-90 transition-opacity"
             >
               Open Council / Wing Console →
             </Link>
@@ -399,10 +401,10 @@ export default function MemberDashboardClient({
       {/* Workspace Metric Widgets */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8 no-print">
         <div className="p-4 rounded-xl bg-void-card border border-void-border">
-          <div className="text-[10px] text-slate-400 uppercase">
+          <div className="text-[10px] text-ink-muted uppercase">
             PORTFOLIO VIEWS
           </div>
-          <div className="text-2xl font-bold text-white mt-1">
+          <div className="text-2xl font-bold text-ink mt-1">
             {member.portfolioViews.toLocaleString()}
           </div>
           <div className="text-[10px] text-circuit-green mt-0.5">
@@ -411,20 +413,20 @@ export default function MemberDashboardClient({
         </div>
 
         <div className="p-4 rounded-xl bg-void-card border border-void-border">
-          <div className="text-[10px] text-slate-400 uppercase">
+          <div className="text-[10px] text-ink-muted uppercase">
             GITHUB STARS (LINKED)
           </div>
-          <div className="text-2xl font-bold text-white mt-1">{totalStars}</div>
+          <div className="text-2xl font-bold text-ink mt-1">{totalStars}</div>
           <div className="text-[10px] text-cyan-axon mt-0.5">
             {projectList.length} Submitted Repos
           </div>
         </div>
 
         <div className="p-4 rounded-xl bg-void-card border border-void-border">
-          <div className="text-[10px] text-slate-400 uppercase">
+          <div className="text-[10px] text-ink-muted uppercase">
             VERIFIED CREDENTIALS
           </div>
-          <div className="text-2xl font-bold text-white mt-1">
+          <div className="text-2xl font-bold text-ink mt-1">
             {initialCertificates.length}
           </div>
           <div className="text-[10px] text-circuit-green mt-0.5">
@@ -433,13 +435,13 @@ export default function MemberDashboardClient({
         </div>
 
         <div className="p-4 rounded-xl bg-void-card border border-void-border">
-          <div className="text-[10px] text-slate-400 uppercase">
-            PUBLICATIONS & DRAFTS
+          <div className="text-[10px] text-ink-muted uppercase">
+            PUBLICATIONS &amp; DRAFTS
           </div>
-          <div className="text-2xl font-bold text-white mt-1">
+          <div className="text-2xl font-bold text-ink mt-1">
             {blogList.length}
           </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">
+          <div className="text-[10px] text-ink-muted mt-0.5">
             IMAC Technical Press
           </div>
         </div>
@@ -465,7 +467,7 @@ export default function MemberDashboardClient({
               className={`px-5 py-3 border-b-2 font-medium flex items-center gap-2 whitespace-nowrap transition-colors ${
                 activeTab === tab.id
                   ? "border-cyan-axon text-cyan-axon"
-                  : "border-transparent text-slate-400 hover:text-white"
+                  : "border-transparent text-ink-muted hover:text-ink"
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -479,17 +481,17 @@ export default function MemberDashboardClient({
       {activeTab === "id-card" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-start">
           <div className="no-print">
-            <div className="text-white font-serif font-bold text-xl mb-2 font-sans">
+            <div className="text-ink font-serif font-bold text-xl mb-2 font-sans">
               Institutional Member Credential
             </div>
-            <p className="text-slate-400 text-xs leading-relaxed font-sans mb-6">
+            <p className="text-ink-muted text-xs leading-relaxed font-sans mb-6">
               Your AXN-26 credential embeds a scannable QR verification route to{" "}
               <code className="text-cyan-axon">askme.pk/verify</code> and
               supports PNG and vector PDF export.
             </p>
 
             <div className="p-4 rounded-lg bg-void-card border border-void-border space-y-2 mb-6">
-              <div className="text-[10px] text-slate-400 uppercase">
+              <div className="text-[10px] text-ink-muted uppercase">
                 SPECIFICATIONS
               </div>
               <div>
@@ -502,7 +504,7 @@ export default function MemberDashboardClient({
               <div>• Directorate: {member.wing}</div>
               <div>• Chapter Node: {member.chapter}</div>
               {member.portalResponsibilities && (
-                <div className="pt-2 border-t border-void-border/50 text-slate-300">
+                <div className="pt-2 border-t border-void-border text-slate-700 dark:text-slate-300">
                   • Scope: {member.portalResponsibilities}
                 </div>
               )}
@@ -512,20 +514,20 @@ export default function MemberDashboardClient({
             <div className="p-4 rounded-lg bg-void-subtle border border-void-border space-y-2">
               <div className="flex items-center gap-2 text-cyan-axon text-[11px] font-bold uppercase">
                 <Lock className="w-3.5 h-3.5" />
-                <span>Password & Credential Governance</span>
+                <span>Password &amp; Credential Governance</span>
               </div>
               {canResetPasswords(member.rbacRole) ? (
-                <p className="text-slate-300 text-[11px] font-sans leading-relaxed">
-                  As President (<strong className="text-white">SUPER_ADMIN</strong>), you hold exclusive authority to manage and reset member passwords in the{" "}
+                <p className="text-slate-700 dark:text-slate-300 text-[11px] font-sans leading-relaxed">
+                  As President (<strong className="text-ink">SUPER_ADMIN</strong>), you hold exclusive authority to manage and reset member passwords in the{" "}
                   <Link href="/admin" className="text-cyan-axon underline">
                     Executive Admin Console
                   </Link>
                   .
                 </p>
               ) : (
-                <p className="text-slate-400 text-[11px] font-sans leading-relaxed">
+                <p className="text-ink-muted text-[11px] font-sans leading-relaxed">
                   Self-service password resets are restricted by AXON security policy. To request a password change or reset, contact the AXON President (
-                  <span className="text-white font-mono">afeef@askme.pk</span>).
+                  <span className="text-ink font-mono">afeef@askme.pk</span>).
                 </p>
               )}
             </div>
@@ -545,10 +547,10 @@ export default function MemberDashboardClient({
         >
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-void-border pb-4">
             <div>
-              <h2 className="font-serif text-xl font-bold text-white font-sans">
-                Live Portfolio & File Uploads
+              <h2 className="font-serif text-xl font-bold text-ink font-sans">
+                Live Portfolio &amp; File Uploads
               </h2>
-              <p className="text-slate-400 text-xs">
+              <p className="text-ink-muted text-xs">
                 Updates publish immediately to{" "}
                 <Link
                   href={`/portfolio/${member.username}`}
@@ -567,7 +569,7 @@ export default function MemberDashboardClient({
           </div>
 
           {uploadError && (
-            <div className="p-3 rounded bg-red-500/10 border border-red-500/40 text-red-400 flex items-center gap-2">
+            <div className="p-3 rounded bg-red-500/10 border border-red-500/40 text-red-500 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{uploadError}</span>
             </div>
@@ -576,7 +578,7 @@ export default function MemberDashboardClient({
           {/* Avatar & Resume File Uploaders */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-lg bg-void-subtle border border-void-border">
             <div>
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 Profile Portrait (PNG / JPEG / WebP)
               </label>
               <div className="flex items-center gap-3">
@@ -587,7 +589,7 @@ export default function MemberDashboardClient({
                   height={44}
                   className="w-11 h-11 rounded object-cover border border-void-border"
                 />
-                <label className="px-3 py-2 bg-void-card border border-void-border hover:border-cyan-axon rounded cursor-pointer flex items-center gap-1.5 text-[11px]">
+                <label className="px-3 py-2 bg-void-card border border-void-border hover:border-cyan-axon text-ink rounded cursor-pointer flex items-center gap-1.5 text-[11px]">
                   <Upload className="w-3.5 h-3.5 text-cyan-axon" />
                   <span>
                     {uploadingAsset === "avatars"
@@ -611,11 +613,11 @@ export default function MemberDashboardClient({
             </div>
 
             <div>
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 Recruiter Resume (PDF, Max 5MB)
               </label>
               <div className="flex items-center gap-3">
-                <label className="px-3 py-2 bg-void-card border border-void-border hover:border-cyan-axon rounded cursor-pointer flex items-center gap-1.5 text-[11px]">
+                <label className="px-3 py-2 bg-void-card border border-void-border hover:border-cyan-axon text-ink rounded cursor-pointer flex items-center gap-1.5 text-[11px]">
                   <Upload className="w-3.5 h-3.5 text-circuit-green" />
                   <span>
                     {uploadingAsset === "resumes"
@@ -651,7 +653,7 @@ export default function MemberDashboardClient({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 Full Display Name *
               </label>
               <input
@@ -659,12 +661,12 @@ export default function MemberDashboardClient({
                 required
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white focus:outline-none focus:border-cyan-axon text-xs"
+                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon text-xs"
               />
             </div>
 
             <div>
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 City / Location
               </label>
               <input
@@ -672,84 +674,84 @@ export default function MemberDashboardClient({
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
                 placeholder="Lahore, Pakistan"
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white focus:outline-none focus:border-cyan-axon text-xs"
+                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon text-xs"
               />
             </div>
 
             <div>
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 University Roll / Registration No.
               </label>
               <input
                 type="text"
                 value={rollNumber}
                 onChange={(e) => setRollNumber(e.target.value)}
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white focus:outline-none focus:border-cyan-axon text-xs"
+                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon text-xs"
               />
             </div>
 
             <div>
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 Academic Department
               </label>
               <input
                 type="text"
                 value={department}
                 onChange={(e) => setDepartment(e.target.value)}
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white focus:outline-none focus:border-cyan-axon text-xs"
+                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon text-xs"
               />
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 Professional Headline
               </label>
               <input
                 type="text"
                 value={headline}
                 onChange={(e) => setHeadline(e.target.value)}
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white focus:outline-none focus:border-cyan-axon text-xs"
+                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon text-xs"
               />
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 Technical Bio / Story
               </label>
               <textarea
                 rows={4}
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-3 text-white focus:outline-none focus:border-cyan-axon text-xs font-sans leading-relaxed"
+                className="w-full bg-void-400 border border-void-border rounded px-4 py-3 text-ink focus:outline-none focus:border-cyan-axon text-xs font-sans leading-relaxed"
               />
             </div>
 
             <div>
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 GitHub Username
               </label>
               <input
                 type="text"
                 value={githubUsername}
                 onChange={(e) => setGithubUsername(e.target.value)}
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white focus:outline-none focus:border-cyan-axon text-xs"
+                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon text-xs"
               />
             </div>
 
             <div>
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 LinkedIn Profile URL
               </label>
               <input
                 type="text"
                 value={linkedin}
                 onChange={(e) => setLinkedin(e.target.value)}
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white focus:outline-none focus:border-cyan-axon text-xs"
+                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon text-xs"
               />
             </div>
 
             <div>
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 X / Twitter Profile URL or @handle
               </label>
               <input
@@ -757,12 +759,12 @@ export default function MemberDashboardClient({
                 value={xHandle}
                 onChange={(e) => setXHandle(e.target.value)}
                 placeholder="@handle"
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white focus:outline-none focus:border-cyan-axon text-xs"
+                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon text-xs"
               />
             </div>
 
             <div>
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 Personal Website / Portfolio URL
               </label>
               <input
@@ -770,12 +772,12 @@ export default function MemberDashboardClient({
                 value={website}
                 onChange={(e) => setWebsite(e.target.value)}
                 placeholder="https://..."
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white focus:outline-none focus:border-cyan-axon text-xs"
+                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon text-xs"
               />
             </div>
 
             <div>
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 Instagram Handle / URL
               </label>
               <input
@@ -783,81 +785,81 @@ export default function MemberDashboardClient({
                 value={instagram}
                 onChange={(e) => setInstagram(e.target.value)}
                 placeholder="@handle"
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white focus:outline-none focus:border-cyan-axon text-xs"
+                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon text-xs"
               />
             </div>
 
             <div>
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 Graduation Year
               </label>
               <input
                 type="number"
                 value={graduationYear}
                 onChange={(e) => setGraduationYear(Number(e.target.value))}
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white focus:outline-none focus:border-cyan-axon text-xs"
+                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon text-xs"
               />
             </div>
 
             <div>
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 Languages (comma separated)
               </label>
               <input
                 type="text"
                 value={languagesInput}
                 onChange={(e) => setLanguagesInput(e.target.value)}
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white focus:outline-none focus:border-cyan-axon text-xs"
+                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon text-xs"
               />
             </div>
 
             <div>
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 Frameworks (comma separated)
               </label>
               <input
                 type="text"
                 value={frameworksInput}
                 onChange={(e) => setFrameworksInput(e.target.value)}
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white focus:outline-none focus:border-cyan-axon text-xs"
+                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon text-xs"
               />
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
-                Systems & Tools (comma separated)
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
+                Systems &amp; Tools (comma separated)
               </label>
               <input
                 type="text"
                 value={systemsInput}
                 onChange={(e) => setSystemsInput(e.target.value)}
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white focus:outline-none focus:border-cyan-axon text-xs"
+                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon text-xs"
               />
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 Experience Timeline (Format per line: Period | Role | Organization | Highlight)
               </label>
               <textarea
                 rows={3}
                 value={timelineText}
                 onChange={(e) => setTimelineText(e.target.value)}
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white focus:outline-none focus:border-cyan-axon text-xs font-mono"
+                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon text-xs font-mono"
               />
             </div>
 
             <div className="md:col-span-2">
-              <label className="inline-flex items-center gap-2 text-slate-300 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={internshipAvailable}
                   onChange={(e) => setInternshipAvailable(e.target.checked)}
-                  className="accent-cyan-400"
+                  className="accent-cyan-500"
                 />
                 <span>
                   Display &quot;Open to Collaborate / Internships&quot; badge on
-                  public directory & portfolio
+                  public directory &amp; portfolio
                 </span>
               </label>
             </div>
@@ -866,14 +868,14 @@ export default function MemberDashboardClient({
           <div className="flex justify-end gap-3 pt-2">
             <Link
               href={`/portfolio/${member.username}`}
-              className="px-4 py-2.5 bg-void-subtle border border-void-border text-slate-300 hover:text-white rounded"
+              className="px-4 py-2.5 bg-void-subtle border border-void-border text-ink hover:border-cyan-axon rounded"
             >
               View Live Portfolio
             </Link>
             <button
               type="submit"
               disabled={savingPortfolio}
-              className="px-6 py-2.5 bg-cyan-axon text-void-500 font-bold uppercase rounded hover:bg-cyan-300 transition-colors flex items-center gap-2 disabled:opacity-60"
+              className="px-6 py-2.5 bg-cyan-axon text-white dark:text-[#07090E] font-bold uppercase rounded hover:opacity-90 transition-opacity flex items-center gap-2 disabled:opacity-60"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{savingPortfolio ? "Saving..." : "Save & Publish"}</span>
@@ -886,18 +888,18 @@ export default function MemberDashboardClient({
       {activeTab === "projects" && (
         <div className="space-y-8">
           <div className="p-6 rounded-xl bg-void-card border border-void-border">
-            <h2 className="font-serif text-lg font-bold text-white mb-2 font-sans">
+            <h2 className="font-serif text-lg font-bold text-ink mb-2 font-sans">
               Submit GitHub Project for Super Admin Review
             </h2>
-            <p className="text-slate-400 text-xs mb-4">
+            <p className="text-ink-muted text-xs mb-4">
               Paste your public GitHub repository URL directly (no GitHub OAuth
               login required). All member submissions enter{" "}
-              <strong className="text-yellow-400">Under Review</strong> until
+              <strong className="text-amber-600 dark:text-amber-400">Under Review</strong> until
               approved by the Super Admin.
             </p>
 
             {projError && (
-              <div className="mb-4 p-3 rounded bg-red-500/10 border border-red-500/40 text-red-400 flex items-center gap-2">
+              <div className="mb-4 p-3 rounded bg-red-500/10 border border-red-500/40 text-red-500 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4" />
                 <span>{projError}</span>
               </div>
@@ -912,7 +914,7 @@ export default function MemberDashboardClient({
             <form onSubmit={handleSyncProject} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                     GitHub Repository URL *
                   </label>
                   <input
@@ -921,11 +923,11 @@ export default function MemberDashboardClient({
                     value={repoUrl}
                     onChange={(e) => setRepoUrl(e.target.value)}
                     placeholder="https://github.com/owner/repository"
-                    className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-axon text-xs"
+                    className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink placeholder-slate-500 focus:outline-none focus:border-cyan-axon text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                     Custom Project Title (Optional)
                   </label>
                   <input
@@ -933,11 +935,11 @@ export default function MemberDashboardClient({
                     value={projTitle}
                     onChange={(e) => setProjTitle(e.target.value)}
                     placeholder="Auto-filled from GitHub if blank"
-                    className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-axon text-xs"
+                    className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink placeholder-slate-500 focus:outline-none focus:border-cyan-axon text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                     Live Demo URL (Optional)
                   </label>
                   <input
@@ -945,17 +947,17 @@ export default function MemberDashboardClient({
                     value={projDemoUrl}
                     onChange={(e) => setProjDemoUrl(e.target.value)}
                     placeholder="https://demo.askme.pk"
-                    className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-axon text-xs"
+                    className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink placeholder-slate-500 focus:outline-none focus:border-cyan-axon text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                     Tagged Directorate
                   </label>
                   <select
                     value={projWing}
                     onChange={(e) => setProjWing(e.target.value)}
-                    className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white focus:outline-none focus:border-cyan-axon text-xs"
+                    className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon text-xs"
                   >
                     {wings.map((w) => (
                       <option key={w.id} value={w.id}>
@@ -965,7 +967,7 @@ export default function MemberDashboardClient({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                     Architecture Summary (Optional)
                   </label>
                   <input
@@ -973,15 +975,15 @@ export default function MemberDashboardClient({
                     value={projArchitecture}
                     onChange={(e) => setProjArchitecture(e.target.value)}
                     placeholder="Technical design, benchmarks, stack..."
-                    className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-axon text-xs"
+                    className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink placeholder-slate-500 focus:outline-none focus:border-cyan-axon text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                     Project Cover Image (Optional)
                   </label>
                   <div className="flex items-center gap-3">
-                    <label className="px-3 py-2 bg-void-subtle border border-void-border hover:border-cyan-axon rounded cursor-pointer flex items-center gap-1.5 text-[11px]">
+                    <label className="px-3 py-2 bg-void-subtle border border-void-border hover:border-cyan-axon text-ink rounded cursor-pointer flex items-center gap-1.5 text-[11px]">
                       <Upload className="w-3.5 h-3.5 text-cyan-axon" />
                       <span>
                         {uploadingAsset === "project-covers"
@@ -1013,7 +1015,7 @@ export default function MemberDashboardClient({
               <button
                 type="submit"
                 disabled={syncingRepo}
-                className="px-6 py-2.5 bg-cyan-axon text-void-500 font-bold uppercase rounded hover:bg-cyan-300 transition-colors flex items-center gap-2 disabled:opacity-60"
+                className="px-6 py-2.5 bg-cyan-axon text-white dark:text-[#07090E] font-bold uppercase rounded hover:opacity-90 transition-opacity flex items-center gap-2 disabled:opacity-60"
               >
                 {syncingRepo ? (
                   <>
@@ -1031,7 +1033,7 @@ export default function MemberDashboardClient({
           </div>
 
           <div className="space-y-4">
-            <div className="text-white font-semibold uppercase text-[11px]">
+            <div className="text-ink font-semibold uppercase text-[11px]">
               Your Submitted Repositories ({projectList.length})
             </div>
             {projectList.map((p) => (
@@ -1046,18 +1048,18 @@ export default function MemberDashboardClient({
                         p.status === "Verified & Active"
                           ? "bg-circuit-green/20 text-circuit-green"
                           : p.status === "Rejected"
-                          ? "bg-red-500/20 text-red-400"
-                          : "bg-yellow-500/20 text-yellow-400"
+                          ? "bg-red-500/20 text-red-500"
+                          : "bg-amber-500/20 text-amber-600 dark:text-amber-400"
                       }`}
                     >
                       {p.status.toUpperCase()}
                     </span>
-                    <span className="text-slate-400">★ {p.stars}</span>
+                    <span className="text-ink-muted">★ {p.stars}</span>
                   </div>
-                  <div className="font-serif text-base font-bold text-white font-sans">
+                  <div className="font-serif text-base font-bold text-ink font-sans">
                     {p.title}
                   </div>
-                  <div className="text-slate-400 text-[11px] mt-0.5">
+                  <div className="text-ink-muted text-[11px] mt-0.5">
                     {p.githubRepo}
                   </div>
                 </div>
@@ -1067,9 +1069,9 @@ export default function MemberDashboardClient({
                     href={p.githubRepo}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="px-3 py-1.5 bg-void-subtle border border-void-border hover:border-slate-500 text-slate-200 rounded flex items-center gap-1.5"
+                    className="px-3 py-1.5 bg-void-subtle border border-void-border hover:border-cyan-axon text-ink rounded flex items-center gap-1.5"
                   >
-                    <Github className="w-3.5 h-3.5 text-cyan-axon" />
+                    <GitHubIcon className="w-3.5 h-3.5 text-cyan-axon" />
                     <span>GitHub</span>
                   </a>
                   {p.status === "Verified & Active" && (
@@ -1095,18 +1097,18 @@ export default function MemberDashboardClient({
             className="p-6 rounded-xl bg-void-card border border-void-border space-y-4 max-w-3xl"
           >
             <div>
-              <h2 className="font-serif text-lg font-bold text-white font-sans">
+              <h2 className="font-serif text-lg font-bold text-ink font-sans">
                 Submit Engineering Monograph / Article Draft
               </h2>
-              <p className="text-slate-400 text-xs">
+              <p className="text-ink-muted text-xs">
                 Supports Markdown headings and fenced code blocks. All submissions
-                enter <strong className="text-yellow-400">Pending Review</strong>{" "}
+                enter <strong className="text-amber-600 dark:text-amber-400">Pending Review</strong>{" "}
                 for Super Admin publication approval.
               </p>
             </div>
 
             {blogError && (
-              <div className="p-3 rounded bg-red-500/10 border border-red-500/40 text-red-400 flex items-center gap-2">
+              <div className="p-3 rounded bg-red-500/10 border border-red-500/40 text-red-500 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4" />
                 <span>{blogError}</span>
               </div>
@@ -1120,7 +1122,7 @@ export default function MemberDashboardClient({
             )}
 
             <div>
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 Article Title *
               </label>
               <input
@@ -1129,12 +1131,12 @@ export default function MemberDashboardClient({
                 value={blogTitle}
                 onChange={(e) => setBlogTitle(e.target.value)}
                 placeholder="e.g. Lock-Free Ring Buffers in Rust for Telemetry Ingestion"
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white focus:outline-none focus:border-cyan-axon text-xs"
+                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon text-xs"
               />
             </div>
 
             <div>
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 Executive Summary *
               </label>
               <input
@@ -1143,24 +1145,24 @@ export default function MemberDashboardClient({
                 value={blogSummary}
                 onChange={(e) => setBlogSummary(e.target.value)}
                 placeholder="Concise 1-2 sentence technical abstract..."
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white focus:outline-none focus:border-cyan-axon text-xs"
+                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon text-xs"
               />
             </div>
 
             <div>
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 Tags (comma separated)
               </label>
               <input
                 type="text"
                 value={blogTags}
                 onChange={(e) => setBlogTags(e.target.value)}
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white focus:outline-none focus:border-cyan-axon text-xs"
+                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon text-xs"
               />
             </div>
 
             <div>
-              <label className="block text-slate-300 mb-1.5 uppercase text-[11px]">
+              <label className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]">
                 Markdown Content *
               </label>
               <textarea
@@ -1169,21 +1171,21 @@ export default function MemberDashboardClient({
                 value={blogContent}
                 onChange={(e) => setBlogContent(e.target.value)}
                 placeholder="### Architecture Overview"
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-3 text-white focus:outline-none focus:border-cyan-axon text-xs font-mono"
+                className="w-full bg-void-400 border border-void-border rounded px-4 py-3 text-ink focus:outline-none focus:border-cyan-axon text-xs font-mono"
               />
             </div>
 
             <button
               type="submit"
               disabled={submittingBlog}
-              className="px-6 py-2.5 bg-cyan-axon text-void-500 font-bold uppercase rounded hover:bg-cyan-300 transition-colors disabled:opacity-60"
+              className="px-6 py-2.5 bg-cyan-axon text-white dark:text-[#07090E] font-bold uppercase rounded hover:opacity-90 transition-opacity disabled:opacity-60"
             >
               {submittingBlog ? "Submitting..." : "Submit Draft for Review"}
             </button>
           </form>
 
           <div className="space-y-3">
-            <div className="text-white font-semibold uppercase text-[11px]">
+            <div className="text-ink font-semibold uppercase text-[11px]">
               Your Submitted Articles ({blogList.length})
             </div>
             {blogList.map((b) => (
@@ -1197,13 +1199,13 @@ export default function MemberDashboardClient({
                       b.status === "Published"
                         ? "bg-circuit-green/20 text-circuit-green"
                         : b.status === "Rejected"
-                        ? "bg-red-500/20 text-red-400"
-                        : "bg-yellow-500/20 text-yellow-400"
+                        ? "bg-red-500/20 text-red-500"
+                        : "bg-amber-500/20 text-amber-600 dark:text-amber-400"
                     }`}
                   >
                     {b.status.toUpperCase()}
                   </span>
-                  <div className="font-serif text-base font-bold text-white mt-1 font-sans">
+                  <div className="font-serif text-base font-bold text-ink mt-1 font-sans">
                     {b.title}
                   </div>
                 </div>
@@ -1224,11 +1226,11 @@ export default function MemberDashboardClient({
       {/* Tab 5: Certificates Vault */}
       {activeTab === "certificates" && (
         <div className="space-y-4">
-          <div className="text-white font-semibold uppercase text-[11px]">
+          <div className="text-ink font-semibold uppercase text-[11px]">
             Your Cryptographically Sealed Certificates ({initialCertificates.length})
           </div>
           {initialCertificates.length === 0 ? (
-            <div className="p-8 rounded-xl bg-void-card border border-void-border text-slate-400 flex items-center gap-2">
+            <div className="p-8 rounded-xl bg-void-card border border-void-border text-ink-muted flex items-center gap-2">
               <Clock className="w-4 h-4" />
               <span>No certificates issued to your Member ID yet.</span>
             </div>
@@ -1242,13 +1244,13 @@ export default function MemberDashboardClient({
                   <div className="flex items-center gap-2 text-circuit-green font-bold mb-1">
                     <ShieldCheck className="w-4 h-4" />
                     <span>STATUS: {cert.status}</span>
-                    <span className="text-slate-500">•</span>
+                    <span className="opacity-40">•</span>
                     <span className="text-cyan-axon">{cert.certCode}</span>
                   </div>
-                  <div className="font-serif text-lg font-bold text-white font-sans">
+                  <div className="font-serif text-lg font-bold text-ink font-sans">
                     {cert.eventOrRole}
                   </div>
-                  <div className="text-slate-400 text-[11px] mt-1">
+                  <div className="text-ink-muted text-[11px] mt-1">
                     Issued: {cert.issueDate} {"//"} Authority:{" "}
                     {cert.issuerAuthority}
                   </div>
@@ -1256,7 +1258,7 @@ export default function MemberDashboardClient({
 
                 <Link
                   href={`/verify?code=${encodeURIComponent(cert.certCode)}`}
-                  className="px-4 py-2 bg-void-subtle border border-cyan-axon text-cyan-axon hover:bg-cyan-axon hover:text-void-500 rounded font-semibold transition-all text-center shrink-0"
+                  className="px-4 py-2 bg-void-subtle border border-cyan-axon text-cyan-axon hover:bg-cyan-axon hover:text-white dark:hover:text-[#07090E] rounded font-semibold transition-colors text-center shrink-0"
                 >
                   Open Verification Seal
                 </Link>

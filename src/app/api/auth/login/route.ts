@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { handleApiError, rateLimitedResponse } from "@/lib/apiResponse";
 import {
   SESSION_COOKIE_OPTIONS,
   sanitizeSessionMember,
@@ -6,6 +7,7 @@ import {
   verifyPassword,
 } from "@/lib/auth";
 import { appendAuditLog, findMemberByEmail } from "@/lib/db";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 import type { SessionUser } from "@/lib/types";
 import { passwordLoginSchema } from "@/lib/validation";
 
@@ -13,6 +15,12 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req.headers);
+    const rate = await checkRateLimit(`auth:login:${ip}`, 15, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      return rateLimitedResponse(rate);
+    }
+
     const raw = await req.json();
     const parsed = passwordLoginSchema.safeParse(raw);
     if (!parsed.success) {
@@ -27,7 +35,7 @@ export async function POST(req: NextRequest) {
     }
 
     const email = parsed.data.email.trim().toLowerCase();
-    const member = findMemberByEmail(email);
+    const member = await findMemberByEmail(email, true);
 
     if (!member) {
       return NextResponse.json(
@@ -66,7 +74,7 @@ export async function POST(req: NextRequest) {
     };
 
     const token = signSession(sessionUser);
-    appendAuditLog(
+    await appendAuditLog(
       member.name,
       member.rbacRole,
       "PASSWORD_PORTAL_SIGNIN",
@@ -87,10 +95,7 @@ export async function POST(req: NextRequest) {
     });
 
     return res;
-  } catch {
-    return NextResponse.json(
-      { error: "Failed to authenticate credentials." },
-      { status: 400 }
-    );
+  } catch (err) {
+    return handleApiError(err, "Failed to authenticate credentials.");
   }
 }

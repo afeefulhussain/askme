@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { handleApiError } from "@/lib/apiResponse";
 import {
   canAccessAdmin,
   canApproveEventsAndContent,
@@ -7,12 +8,12 @@ import {
   isSuperAdmin,
 } from "@/lib/auth";
 import {
+  appendAuditLog,
   createProjectRecord,
   getMemberByUsername,
   moderateProjectRecord,
   paginateItems,
   queryProjects,
-  readDb,
 } from "@/lib/db";
 import { fetchGitHubRepoMetadata } from "@/lib/github";
 import { projectCreateSchema, projectModerationSchema } from "@/lib/validation";
@@ -20,86 +21,88 @@ import { projectCreateSchema, projectModerationSchema } from "@/lib/validation";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const session = getServerSession();
-  const params = req.nextUrl.searchParams;
-  const scope = params.get("scope");
-  const q = params.get("q") || "";
-  const wing = params.get("wing") || "all";
-  const page = Number(params.get("page") || "1") || 1;
-  const limit = Number(params.get("limit") || "12") || 12;
-  const db = readDb();
+  try {
+    const session = await getServerSession();
+    const params = req.nextUrl.searchParams;
+    const scope = params.get("scope");
+    const q = params.get("q") || "";
+    const wing = params.get("wing") || "all";
+    const page = Number(params.get("page") || "1") || 1;
+    const limit = Number(params.get("limit") || "12") || 12;
 
-  if (scope === "mine" && session) {
-    return NextResponse.json({
-      projects: db.projects.filter(
-        (p) => p.author.username === session.username
-      ),
-    });
-  }
-
-  if (scope === "all" && session && canAccessAdmin(session.rbacRole)) {
-    let list =
-      isSuperAdmin(session.rbacRole) || session.rbacRole === "ADVISOR"
-        ? db.projects
-        : session.rbacRole === "CORE_LEAD"
-        ? db.projects.filter((p) => session.supervisedWings.includes(p.wingId))
-        : db.projects.filter((p) => p.wingId === session.wingId);
-
-    if (q.trim()) {
-      const needle = q.trim().toLowerCase();
-      list = list.filter((p) =>
-        [p.title, p.author.name, p.primaryLanguage || ""]
-          .join(" ")
-          .toLowerCase()
-          .includes(needle)
-      );
+    if (scope === "mine" && session) {
+      const mine = await queryProjects({
+        includeUnapproved: true,
+        username: session.username,
+        page: 1,
+        limit: 50,
+      });
+      return NextResponse.json({ projects: mine.items });
     }
-    const paged = paginateItems(list, page, limit);
+
+    if (scope === "all" && session && canAccessAdmin(session.rbacRole)) {
+      const all = await queryProjects({
+        q,
+        includeUnapproved: true,
+        page: 1,
+        limit: 50,
+      });
+      const list =
+        isSuperAdmin(session.rbacRole) || session.rbacRole === "ADVISOR"
+          ? all.items
+          : session.rbacRole === "CORE_LEAD"
+          ? all.items.filter((p) => session.supervisedWings.includes(p.wingId))
+          : all.items.filter((p) => p.wingId === session.wingId);
+
+      const paged = paginateItems(list, page, limit);
+      return NextResponse.json({
+        projects: paged.items,
+        total: paged.total,
+        page: paged.page,
+        totalPages: paged.totalPages,
+      });
+    }
+
+    const paged = await queryProjects({
+      q,
+      wing,
+      includeUnapproved: false,
+      page,
+      limit,
+    });
+
     return NextResponse.json({
       projects: paged.items,
       total: paged.total,
       page: paged.page,
       totalPages: paged.totalPages,
     });
+  } catch (err) {
+    return handleApiError(err, "Failed to query projects.");
   }
-
-  const paged = queryProjects({
-    q,
-    wing,
-    includeUnapproved: false,
-    page,
-    limit,
-  });
-
-  return NextResponse.json({
-    projects: paged.items,
-    total: paged.total,
-    page: paged.page,
-    totalPages: paged.totalPages,
-  });
 }
 
 export async function POST(req: NextRequest) {
-  const session = getServerSession();
-  if (!session || !canSubmitProjects(session.rbacRole)) {
-    return NextResponse.json(
-      {
-        error:
-          "Access Denied: Only authenticated, approved AXON members may submit projects.",
-      },
-      { status: 403 }
-    );
-  }
-
-  const member = getMemberByUsername(session.username);
-  if (!member) {
-    return NextResponse.json(
-      { error: "Member profile not found." },
-      { status: 404 }
-    );
-  }
-
   try {
+    const session = await getServerSession();
+    if (!session || !canSubmitProjects(session.rbacRole)) {
+      return NextResponse.json(
+        {
+          error:
+            "Access Denied: Only authenticated, approved AXON members may submit projects.",
+        },
+        { status: 403 }
+      );
+    }
+
+    const member = await getMemberByUsername(session.username);
+    if (!member) {
+      return NextResponse.json(
+        { error: "Member profile not found." },
+        { status: 404 }
+      );
+    }
+
     const raw = await req.json();
     const parsed = projectCreateSchema.safeParse(raw);
     if (!parsed.success) {
@@ -125,7 +128,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const project = createProjectRecord(member, {
+    const project = await createProjectRecord(member, {
       title: d.title || `${synced.title}: ${synced.description.slice(0, 60)}`,
       summary: d.summary || synced.description,
       architecture:
@@ -142,28 +145,32 @@ export async function POST(req: NextRequest) {
       wingId: d.wingId || member.wingId,
     });
 
-    return NextResponse.json({ project, synced }, { status: 201 });
-  } catch {
-    return NextResponse.json(
-      { error: "Failed to submit project for Super Admin review." },
-      { status: 400 }
+    await appendAuditLog(
+      session.name,
+      session.rbacRole,
+      "PROJECT_SUBMITTED",
+      `${project.title} (${project.status})`
     );
+
+    return NextResponse.json({ project, synced }, { status: 201 });
+  } catch (err) {
+    return handleApiError(err, "Failed to submit project for review.");
   }
 }
 
 export async function PATCH(req: NextRequest) {
-  const session = getServerSession();
-  if (!session || !canApproveEventsAndContent(session.rbacRole)) {
-    return NextResponse.json(
-      {
-        error:
-          "Access Denied: Only the Super Admin may approve or reject submitted projects.",
-      },
-      { status: 403 }
-    );
-  }
-
   try {
+    const session = await getServerSession();
+    if (!session || !canApproveEventsAndContent(session.rbacRole)) {
+      return NextResponse.json(
+        {
+          error:
+            "Access Denied: Only the Super Admin may approve or reject submitted projects.",
+        },
+        { status: 403 }
+      );
+    }
+
     const raw = await req.json();
     const parsed = projectModerationSchema.safeParse(raw);
     if (!parsed.success) {
@@ -177,7 +184,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const updated = moderateProjectRecord(
+    const updated = await moderateProjectRecord(
       parsed.data.id,
       parsed.data.status,
       session.name,
@@ -187,10 +194,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Project not found." }, { status: 404 });
     }
     return NextResponse.json({ project: updated });
-  } catch {
-    return NextResponse.json(
-      { error: "Failed to moderate project." },
-      { status: 400 }
-    );
+  } catch (err) {
+    return handleApiError(err, "Failed to moderate project.");
   }
 }

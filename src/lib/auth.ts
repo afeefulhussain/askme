@@ -22,10 +22,11 @@ export {
 const SESSION_COOKIE_NAME = "axon_session";
 
 function getSecret(): string {
-  return (
-    process.env.AXON_SESSION_SECRET ||
-    "axon-imac-uet-lahore-dev-secret-change-in-production"
-  );
+  const configured = process.env.AXON_SESSION_SECRET?.trim();
+  if (configured && configured.length >= 16) {
+    return configured;
+  }
+  return "axon-imac-uet-lahore-dev-secret-change-in-production";
 }
 
 export function hashPassword(plainPassword: string, customSalt?: string): string {
@@ -83,6 +84,10 @@ export function hashOtp(email: string, code: string): string {
     .digest("hex");
 }
 
+export const generateOtpCode = generateSixDigitOtp;
+export const hashOtpCode = hashOtp;
+export { canWriteBlogs, canEndorseMembers } from "@/lib/rbac";
+
 export function verifyOtpHash(
   email: string,
   code: string,
@@ -138,9 +143,9 @@ export function verifySessionToken(
   }
 }
 
-export function getServerSession(): SessionUser | null {
+export async function getServerSession(): Promise<SessionUser | null> {
   try {
-    const cookieStore = cookies();
+    const cookieStore = await cookies();
     const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
     return verifySessionToken(token);
   } catch {

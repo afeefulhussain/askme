@@ -1,26 +1,38 @@
 import { NextRequest, NextResponse } from "next/server";
+import { handleApiError, rateLimitedResponse } from "@/lib/apiResponse";
 import { canAccessAdmin, getServerSession } from "@/lib/auth";
-import { createInquiryRecord, readDb } from "@/lib/db";
+import { createInquiryRecord, getInquiries } from "@/lib/db";
 import { sendContactRoutingEmail } from "@/lib/email";
 import { enqueueEmailDispatchJob } from "@/lib/jobs";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 import { contactSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const session = getServerSession();
-  if (!session || !canAccessAdmin(session.rbacRole)) {
-    return NextResponse.json(
-      { error: "Unauthorized: Leadership access required." },
-      { status: 403 }
-    );
+  try {
+    const session = await getServerSession();
+    if (!session || !canAccessAdmin(session.rbacRole)) {
+      return NextResponse.json(
+        { error: "Unauthorized: Leadership access required." },
+        { status: 403 }
+      );
+    }
+    const inquiries = await getInquiries();
+    return NextResponse.json({ inquiries });
+  } catch (err) {
+    return handleApiError(err, "Failed to load inquiries.");
   }
-  const db = readDb();
-  return NextResponse.json({ inquiries: db.inquiries });
 }
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req.headers);
+    const rate = await checkRateLimit(`contact:${ip}`, 8, 15 * 60 * 1000);
+    if (!rate.allowed) {
+      return rateLimitedResponse(rate);
+    }
+
     const raw = await req.json();
     const parsed = contactSchema.safeParse(raw);
     if (!parsed.success) {
@@ -35,7 +47,7 @@ export async function POST(req: NextRequest) {
     }
 
     const d = parsed.data;
-    const inquiry = createInquiryRecord({
+    const inquiry = await createInquiryRecord({
       name: d.name,
       organization: d.organization,
       email: d.email,
@@ -43,7 +55,7 @@ export async function POST(req: NextRequest) {
       message: d.message,
     });
 
-    const job = enqueueEmailDispatchJob(
+    const job = await enqueueEmailDispatchJob(
       `Contact routing -> ${d.email} (${d.subject})`,
       () =>
         sendContactRoutingEmail({
@@ -59,10 +71,7 @@ export async function POST(req: NextRequest) {
       { inquiry, routedVia: "queued-async", jobId: job.id },
       { status: 201 }
     );
-  } catch {
-    return NextResponse.json(
-      { error: "Failed to dispatch inquiry." },
-      { status: 400 }
-    );
+  } catch (err) {
+    return handleApiError(err, "Failed to dispatch inquiry.");
   }
 }

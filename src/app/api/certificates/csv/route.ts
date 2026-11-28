@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { handleApiError } from "@/lib/apiResponse";
 import { canUploadCertificateCsv, getServerSession } from "@/lib/auth";
 import { enqueueBulkCertificateImportJob } from "@/lib/jobs";
 import type { VerifiedCertificate } from "@/lib/types";
@@ -39,7 +40,7 @@ const VALID_CERT_TYPES = new Set<VerifiedCertificate["type"]>([
 ]);
 
 export async function GET() {
-  const session = getServerSession();
+  const session = await getServerSession();
   if (!session || !canUploadCertificateCsv(session.rbacRole, session.wingId)) {
     return NextResponse.json(
       {
@@ -67,18 +68,18 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const session = getServerSession();
-  if (!session || !canUploadCertificateCsv(session.rbacRole, session.wingId)) {
-    return NextResponse.json(
-      {
-        error:
-          "Access Denied: Only the Technical Wing Director/Co-Director or Super Admin may bulk upload CSV certificates.",
-      },
-      { status: 403 }
-    );
-  }
-
   try {
+    const session = await getServerSession();
+    if (!session || !canUploadCertificateCsv(session.rbacRole, session.wingId)) {
+      return NextResponse.json(
+        {
+          error:
+            "Access Denied: Only the Technical Wing Director/Co-Director or Super Admin may bulk upload CSV certificates.",
+        },
+        { status: 403 }
+      );
+    }
+
     let csvText = "";
     const contentType = req.headers.get("content-type") || "";
     if (contentType.includes("multipart/form-data")) {
@@ -176,7 +177,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { job, previewCount } = enqueueBulkCertificateImportJob(
+    const { job, previewCount } = await enqueueBulkCertificateImportJob(
       rows,
       session.name,
       session.rbacRole
@@ -191,10 +192,7 @@ export async function POST(req: NextRequest) {
       },
       { status: 202 }
     );
-  } catch {
-    return NextResponse.json(
-      { error: "Failed to parse certificate CSV upload." },
-      { status: 400 }
-    );
+  } catch (err) {
+    return handleApiError(err, "Failed to parse certificate CSV upload.");
   }
 }

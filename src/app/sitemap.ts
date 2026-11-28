@@ -1,12 +1,29 @@
 import { MetadataRoute } from "next";
 import { WINGS } from "@/data/axonData";
-import { readDb } from "@/lib/db";
+import {
+  getPublicMembers,
+  queryBlogs,
+  queryEvents,
+  queryProjects,
+} from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = "https://askme.pk";
-  const db = readDb();
+
+  const [eventsRes, blogsRes, projectsRes, members] = await Promise.all([
+    queryEvents({ includeUnapproved: false, page: 1, limit: 50 }).catch(() => ({
+      items: [],
+    })),
+    queryBlogs({ includeUnapproved: false, page: 1, limit: 50 }).catch(() => ({
+      items: [],
+    })),
+    queryProjects({ includeUnapproved: false, page: 1, limit: 50 }).catch(
+      () => ({ items: [] })
+    ),
+    getPublicMembers().catch(() => []),
+  ]);
 
   const staticRoutes = [
     "",
@@ -33,41 +50,33 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.75,
   }));
 
-  const eventRoutes = db.events
-    .filter((e) => e.status !== "Pending Approval" && e.status !== "Rejected")
-    .map((e) => ({
-      url: `${baseUrl}/events/${e.slug}`,
-      lastModified: new Date(e.date),
-      changeFrequency: "weekly" as const,
-      priority: 0.7,
-    }));
+  const eventRoutes = eventsRes.items.map((e) => ({
+    url: `${baseUrl}/events/${e.slug}`,
+    lastModified: new Date(e.date),
+    changeFrequency: "weekly" as const,
+    priority: 0.7,
+  }));
 
-  const blogRoutes = db.blogs
-    .filter((b) => b.status === "Published")
-    .map((b) => ({
-      url: `${baseUrl}/blogs/${b.slug}`,
-      lastModified: new Date(b.publishedAt),
-      changeFrequency: "monthly" as const,
-      priority: 0.7,
-    }));
+  const blogRoutes = blogsRes.items.map((b) => ({
+    url: `${baseUrl}/blogs/${b.slug}`,
+    lastModified: new Date(b.publishedAt),
+    changeFrequency: "monthly" as const,
+    priority: 0.7,
+  }));
 
-  const projectRoutes = db.projects
-    .filter((p) => p.status === "Verified & Active")
-    .map((p) => ({
-      url: `${baseUrl}/projects/${p.slug}`,
-      lastModified: new Date(),
-      changeFrequency: "weekly" as const,
-      priority: 0.6,
-    }));
+  const projectRoutes = projectsRes.items.map((p) => ({
+    url: `${baseUrl}/projects/${p.slug}`,
+    lastModified: new Date(),
+    changeFrequency: "weekly" as const,
+    priority: 0.6,
+  }));
 
-  const memberRoutes = Object.values(db.members)
-    .filter((m) => m.isPublic && m.rbacRole !== "PENDING_APPLICANT")
-    .map((m) => ({
-      url: `${baseUrl}/portfolio/${m.username}`,
-      lastModified: new Date(),
-      changeFrequency: "weekly" as const,
-      priority: 0.8,
-    }));
+  const memberRoutes = members.map((m) => ({
+    url: `${baseUrl}/portfolio/${m.username}`,
+    lastModified: new Date(),
+    changeFrequency: "weekly" as const,
+    priority: 0.8,
+  }));
 
   return [
     ...staticRoutes,

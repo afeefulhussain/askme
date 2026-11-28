@@ -85,12 +85,12 @@ export default function EventRsvpPanel({
   };
 
   return (
-    <div className="p-6 rounded-xl bg-void-subtle border border-cyan-axon/40 font-mono text-xs">
+    <div className="p-6 rounded-xl bg-void-card border border-void-border font-mono text-xs">
       <div className="flex items-center justify-between mb-2">
-        <div className="text-white font-serif font-bold text-lg">
-          Registration & Access
+        <div className="text-ink font-serif font-bold text-lg">
+          Registration &amp; Access
         </div>
-        <span className="inline-flex items-center gap-1 text-[10px] text-slate-300">
+        <span className="inline-flex items-center gap-1 text-[10px] text-slate-700 dark:text-slate-300">
           <Users className="w-3 h-3 text-cyan-axon" />
           <span>
             {count} / {capacity}
@@ -99,34 +99,34 @@ export default function EventRsvpPanel({
       </div>
 
       {status === "Completed" ? (
-        <div className="p-3 text-center rounded bg-void-400 border border-void-border text-slate-400 mt-3">
-          Session Completed & Archived
+        <div className="p-3 text-center rounded bg-void-subtle border border-void-border text-ink-muted mt-3">
+          Session Completed &amp; Archived
         </div>
       ) : registered ? (
         <div className="mt-3 p-4 rounded-lg bg-circuit-green/10 border border-circuit-green/40 text-circuit-green space-y-2">
           <div className="flex items-center gap-2 font-bold">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>Seat Reserved & Confirmed</span>
+            <span>Seat Reserved &amp; Confirmed</span>
           </div>
-          <p className="text-[11px] font-sans text-slate-300">
+          <p className="text-[11px] font-sans text-slate-700 dark:text-slate-300">
             Your registration for <strong>{eventTitle}</strong> is confirmed in
             the AXON event registry.
           </p>
         </div>
       ) : sessionUser ? (
         <div className="mt-3 space-y-3">
-          <p className="text-slate-300 text-[11px] font-sans leading-relaxed">
+          <p className="text-slate-700 dark:text-slate-300 text-[11px] font-sans leading-relaxed">
             Signed in as{" "}
-            <strong className="text-white">{sessionUser.name}</strong> (
+            <strong className="text-ink">{sessionUser.name}</strong> (
             {sessionUser.memberId}). Reserve your seat instantly without
             re-entering details.
           </p>
-          {error && <div className="text-red-400 text-[11px]">{error}</div>}
+          {error && <div className="text-red-500 text-[11px]">{error}</div>}
           <button
             type="button"
             disabled={submitting}
             onClick={() => submitRsvp()}
-            className="w-full py-3 bg-cyan-axon text-void-500 font-bold uppercase rounded hover:bg-cyan-300 transition-all shadow flex items-center justify-center gap-2 disabled:opacity-60"
+            className="w-full py-3 bg-cyan-axon text-white dark:text-[#07090E] font-bold uppercase rounded hover:opacity-90 transition-opacity flex items-center justify-center gap-2 disabled:opacity-60"
           >
             <Zap className="w-3.5 h-3.5" />
             <span>
@@ -136,7 +136,7 @@ export default function EventRsvpPanel({
         </div>
       ) : (
         <form onSubmit={submitRsvp} className="mt-3 space-y-3">
-          <p className="text-slate-300 text-[11px] font-sans">
+          <p className="text-slate-700 dark:text-slate-300 text-[11px] font-sans">
             AXON members can{" "}
             <Link href="/login" className="text-cyan-axon underline">
               sign in for One-Click RSVP
@@ -150,7 +150,7 @@ export default function EventRsvpPanel({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Full Name"
-            className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-axon text-xs"
+            className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink placeholder-slate-500 focus:outline-none focus:border-cyan-axon text-xs"
           />
           <input
             type="email"
@@ -158,7 +158,7 @@ export default function EventRsvpPanel({
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="University Email"
-            className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-axon text-xs"
+            className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink placeholder-slate-500 focus:outline-none focus:border-cyan-axon text-xs"
           />
           <input
             type="text"
@@ -166,13 +166,13 @@ export default function EventRsvpPanel({
             value={university}
             onChange={(e) => setUniversity(e.target.value)}
             placeholder="University / Institution"
-            className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-axon text-xs"
+            className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink placeholder-slate-500 focus:outline-none focus:border-cyan-axon text-xs"
           />
-          {error && <div className="text-red-400 text-[11px]">{error}</div>}
+          {error && <div className="text-red-500 text-[11px]">{error}</div>}
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-3 bg-cyan-axon text-void-500 font-bold uppercase rounded hover:bg-cyan-300 transition-all shadow disabled:opacity-60"
+            className="w-full py-3 bg-cyan-axon text-white dark:text-[#07090E] font-bold uppercase rounded hover:opacity-90 transition-opacity disabled:opacity-60"
           >
             {submitting ? "Reserving..." : "Reserve Seat (Free)"}
           </button>

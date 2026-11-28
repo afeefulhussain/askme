@@ -9,9 +9,18 @@ import {
   formatRbacLabel,
   getServerSession,
   isSuperAdmin,
-  sanitizePublicMember,
 } from "@/lib/auth";
-import { readDb } from "@/lib/db";
+import {
+  getAllMembersSafe,
+  getFinanceAndAuditData,
+  getInquiries,
+  getWingTasks,
+  queryApplications,
+  queryBlogs,
+  queryCertificates,
+  queryEvents,
+  queryProjects,
+} from "@/lib/db";
 import { listBackgroundJobs } from "@/lib/jobs";
 import { WINGS } from "@/data/axonData";
 import AdminPanelClient from "@/components/AdminPanelClient";
@@ -25,7 +34,7 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminPage() {
-  const session = getServerSession();
+  const session = await getServerSession();
   if (!session) {
     redirect("/login");
   }
@@ -34,16 +43,16 @@ export default async function AdminPage() {
     return (
       <div className="max-w-2xl mx-auto px-4 py-20 font-mono text-xs">
         <div className="p-8 rounded-2xl bg-void-card border border-red-500/40 text-center space-y-4">
-          <ShieldAlert className="w-10 h-10 text-red-400 mx-auto" />
-          <div className="text-red-400 font-bold uppercase">
+          <ShieldAlert className="w-10 h-10 text-red-500 mx-auto" />
+          <div className="text-red-500 font-bold uppercase">
             403 // INSUFFICIENT RBAC CLEARANCE
           </div>
-          <h1 className="font-serif text-2xl font-bold text-white font-sans">
-            Council & Directorate Console Restricted
+          <h1 className="font-serif text-2xl font-bold text-ink">
+            Council &amp; Directorate Console Restricted
           </h1>
-          <p className="text-slate-300 font-sans text-sm leading-relaxed">
+          <p className="text-slate-700 dark:text-slate-300 font-sans text-sm leading-relaxed">
             Your current role (
-            <strong className="text-white">
+            <strong className="text-ink">
               {formatRbacLabel(session.rbacRole)}
             </strong>
             ) does not permit access to{" "}
@@ -54,13 +63,13 @@ export default async function AdminPage() {
           <div className="pt-2 flex justify-center gap-3">
             <Link
               href="/dashboard"
-              className="px-5 py-2.5 bg-cyan-axon text-void-500 font-bold uppercase rounded"
+              className="px-5 py-2.5 bg-cyan-axon text-white dark:text-[#07090E] font-bold uppercase rounded"
             >
               Go to Member Dashboard
             </Link>
             <Link
               href="/login"
-              className="px-5 py-2.5 bg-void-subtle border border-void-border text-slate-200 rounded"
+              className="px-5 py-2.5 bg-void-subtle border border-void-border text-ink rounded"
             >
               Switch Account
             </Link>
@@ -70,14 +79,45 @@ export default async function AdminPage() {
     );
   }
 
-  const [db, initialJobs] = await Promise.all([
-    Promise.resolve(readDb()),
-    Promise.resolve(listBackgroundJobs(20)),
-  ]);
-
   const fullOrgScope =
     isSuperAdmin(session.rbacRole) || session.rbacRole === "ADVISOR";
   const isCoreLead = session.rbacRole === "CORE_LEAD";
+  const showFinance = canViewFinanceAndAudit(session.rbacRole);
+
+  const [
+    appsRes,
+    projRes,
+    blogsRes,
+    eventsRes,
+    allTasks,
+    certsRes,
+    finAudit,
+    inquiries,
+    membersList,
+    initialJobs,
+  ] = await Promise.all([
+    queryApplications({ limit: 50 }).catch(() => ({ items: [] })),
+    queryProjects({ includeUnapproved: true, limit: 50 }).catch(() => ({
+      items: [],
+    })),
+    queryBlogs({ includeUnapproved: true, limit: 50 }).catch(() => ({
+      items: [],
+    })),
+    queryEvents({ includeUnapproved: true, limit: 50 }).catch(() => ({
+      items: [],
+    })),
+    getWingTasks().catch(() => []),
+    queryCertificates({ limit: 50 }).catch(() => ({ items: [] })),
+    showFinance
+      ? getFinanceAndAuditData().catch(() => ({
+          financeRecords: [],
+          auditLogs: [],
+        }))
+      : Promise.resolve({ financeRecords: [], auditLogs: [] }),
+    fullOrgScope ? getInquiries().catch(() => []) : Promise.resolve([]),
+    getAllMembersSafe().catch(() => []),
+    listBackgroundJobs(20).catch(() => []),
+  ]);
 
   const scopeMatchesWing = (wingId: string) => {
     if (fullOrgScope) return true;
@@ -85,23 +125,18 @@ export default async function AdminPage() {
     return wingId === session.wingId;
   };
 
-  const applications = db.applications.filter((a) =>
+  const applications = appsRes.items.filter((a) =>
     scopeMatchesWing(a.preferredWing)
   );
-  const projects = db.projects.filter((p) => scopeMatchesWing(p.wingId));
-  const blogs = db.blogs.filter((b) => scopeMatchesWing(b.wingId));
+  const projects = projRes.items.filter((p) => scopeMatchesWing(p.wingId));
+  const blogs = blogsRes.items.filter((b) => scopeMatchesWing(b.wingId));
   const events = fullOrgScope
-    ? db.events
-    : db.events.filter(
+    ? eventsRes.items
+    : eventsRes.items.filter(
         (e) =>
           scopeMatchesWing(e.wingId) || e.submittedBy === session.name
       );
-  const tasks = db.wingTasks.filter((t) => scopeMatchesWing(t.wingId));
-
-  // Strip passwordHash & private governance tokens before serializing into Client Component
-  const membersList = Object.values(db.members)
-    .filter((m) => m.rbacRole !== "PENDING_APPLICANT")
-    .map(sanitizePublicMember);
+  const tasks = allTasks.filter((t) => scopeMatchesWing(t.wingId));
 
   const visibleWings = fullOrgScope
     ? WINGS
@@ -109,20 +144,18 @@ export default async function AdminPage() {
     ? WINGS.filter((w) => session.supervisedWings.includes(w.id))
     : WINGS.filter((w) => w.id === session.wingId);
 
-  const showFinance = canViewFinanceAndAudit(session.rbacRole);
-
   return (
     <AdminPanelClient
       sessionUser={session}
       initialApplications={applications}
-      initialCertificates={db.certificates}
+      initialCertificates={certsRes.items}
       initialProjects={projects}
       initialBlogs={blogs}
       initialEvents={events}
       initialTasks={tasks}
-      initialFinance={showFinance ? db.financeRecords : []}
-      initialAuditLogs={showFinance ? db.auditLogs : []}
-      initialInquiries={fullOrgScope ? db.inquiries : []}
+      initialFinance={showFinance ? finAudit.financeRecords : []}
+      initialAuditLogs={showFinance ? finAudit.auditLogs : []}
+      initialInquiries={fullOrgScope ? inquiries : []}
       initialJobs={initialJobs}
       membersList={membersList}
       allWings={WINGS}

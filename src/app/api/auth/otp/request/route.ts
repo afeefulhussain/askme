@@ -1,53 +1,62 @@
 import { NextRequest, NextResponse } from "next/server";
-import { generateSixDigitOtp, hashOtp } from "@/lib/auth";
+import { handleApiError, rateLimitedResponse } from "@/lib/apiResponse";
+import { generateOtpCode, hashOtpCode } from "@/lib/auth";
 import { findMemberByEmail, saveOtpChallenge } from "@/lib/db";
 import { sendOtpEmail } from "@/lib/email";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 import { otpRequestSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req.headers);
+    const rate = await checkRateLimit(`auth:otp:req:${ip}`, 8, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      return rateLimitedResponse(rate);
+    }
+
     const raw = await req.json();
     const parsed = otpRequestSchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || "Valid email is required." },
+        {
+          error:
+            parsed.error.issues[0]?.message ||
+            "Valid @askme.pk or registered email address is required.",
+        },
         { status: 400 }
       );
     }
 
     const cleanEmail = parsed.data.email.toLowerCase();
-    const member = findMemberByEmail(cleanEmail);
+    const member = await findMemberByEmail(cleanEmail);
+
     if (!member) {
       return NextResponse.json(
         {
           error:
-            "No AXON member or pending application was found for that email. Apply at /join first.",
+            "No approved AXON Directorate account or pending application matches this email address.",
         },
         { status: 404 }
       );
     }
 
-    const code = generateSixDigitOtp();
-    const codeHash = hashOtp(cleanEmail, code);
-    saveOtpChallenge(cleanEmail, codeHash);
+    const code = generateOtpCode();
+    await saveOtpChallenge(cleanEmail, hashOtpCode(cleanEmail, code));
 
-    const emailResult = await sendOtpEmail(cleanEmail, code);
-    const showDevPreview = !process.env.RESEND_API_KEY;
+    const delivery = await sendOtpEmail(cleanEmail, code);
 
     return NextResponse.json({
       ok: true,
-      email: cleanEmail,
-      recipientName: member.name,
-      role: member.rbacRole,
-      sentVia: emailResult.provider,
-      ...(showDevPreview ? { devOtpPreview: code } : {}),
+      delivered: delivery.sent,
+      provider: delivery.provider,
+      message: delivery.sent
+        ? `6-digit verification code sent via ${delivery.provider}.`
+        : "OTP generated, but transactional email provider rejected delivery. Check RESEND_API_KEY configuration.",
+      error: delivery.error,
     });
-  } catch {
-    return NextResponse.json(
-      { error: "Failed to dispatch verification code." },
-      { status: 400 }
-    );
+  } catch (err) {
+    return handleApiError(err, "Failed to request OTP verification code.");
   }
 }

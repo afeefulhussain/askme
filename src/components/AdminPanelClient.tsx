@@ -26,6 +26,7 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
+import ThemeToggle from "@/components/ThemeToggle";
 import type {
   AuditLog,
   AxonEvent,
@@ -661,7 +662,7 @@ export default function AdminPanelClient({
     });
     if (res.ok) {
       setEndorseSuccess(
-        `Endorsement badge "${endorseBadge}" awarded to /u/${endorseTarget}.`
+        `Endorsement badge "${endorseBadge}" awarded to /portfolio/${endorseTarget}.`
       );
       setEndorseBadge("");
       setEndorseNote("");
@@ -750,17 +751,17 @@ export default function AdminPanelClient({
       <div className="border-b border-void-border pb-6 mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-cyan-axon text-[11px] mb-1">
-            <span className="w-2 h-2 rounded-full bg-circuit-green animate-pulse"></span>
+            <span className="w-2 h-2 rounded-full bg-circuit-green"></span>
             <span>
               INTERNAL PORTAL // {formatRbacLabel(sessionUser.rbacRole).toUpperCase()}
             </span>
           </div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-white font-sans">
-            Executive Council & Wing Portal
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-ink font-sans">
+            Executive Council &amp; Wing Portal
           </h1>
-          <p className="text-slate-400 text-xs mt-0.5">
+          <p className="text-ink-muted text-xs mt-0.5">
             Signed in as{" "}
-            <strong className="text-white">{sessionUser.name}</strong> (
+            <strong className="text-ink">{sessionUser.name}</strong> (
             {sessionUser.memberId}) — Scope:{" "}
             <span className="text-cyan-axon">
               {isSuper
@@ -776,16 +777,17 @@ export default function AdminPanelClient({
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          <ThemeToggle compact />
           <Link
             href="/dashboard"
-            className="px-4 py-2 bg-void-subtle border border-void-border hover:border-slate-500 text-slate-200 rounded"
+            className="px-4 py-2 bg-void-subtle border border-void-border hover:border-cyan-axon text-ink rounded"
           >
             Member Workspace
           </Link>
           <Link
             href="/verify"
-            className="px-4 py-2 bg-void-card border border-void-border hover:border-cyan-axon text-slate-200 rounded flex items-center gap-1.5 transition-colors"
+            className="px-4 py-2 bg-void-card border border-void-border hover:border-cyan-axon text-ink rounded flex items-center gap-1.5 transition-colors"
           >
             <ShieldCheck className="w-3.5 h-3.5 text-cyan-axon" />
             <span>Public Verifier</span>
@@ -805,7 +807,7 @@ export default function AdminPanelClient({
               className={`px-4 py-3 border-b-2 font-medium flex items-center gap-2 whitespace-nowrap transition-colors ${
                 activeTab === tab.id
                   ? "border-cyan-axon text-cyan-axon"
-                  : "border-transparent text-slate-400 hover:text-white"
+                  : "border-transparent text-ink-muted hover:text-ink"
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -819,11 +821,11 @@ export default function AdminPanelClient({
       {activeTab === "applications" && (
         <div className="space-y-6">
           {!canApproveApps && (
-            <div className="p-4 rounded-lg bg-void-subtle border border-void-border text-slate-300 flex items-center gap-2 text-xs">
+            <div className="p-4 rounded-lg bg-void-subtle border border-void-border text-slate-700 dark:text-slate-300 flex items-center gap-2 text-xs">
               <AlertCircle className="w-4 h-4 text-cyan-axon shrink-0" />
               <span>
                 All new member applications route exclusively to the AXON President (
-                <strong className="text-white">SUPER_ADMIN</strong>) for final approval and wing/role appointment.
+                <strong className="text-ink">SUPER_ADMIN</strong>) for final approval and wing/role appointment.
               </span>
             </div>
           )}
@@ -844,11 +846,11 @@ export default function AdminPanelClient({
                 value={appSearch}
                 onChange={(e) => setAppSearch(e.target.value)}
                 placeholder="Search name, email, roll no, university..."
-                className="w-full bg-void-card border border-void-border rounded px-3 py-2 pl-8 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-axon"
+                className="w-full bg-void-card border border-void-border rounded px-3 py-2 pl-8 text-xs text-ink placeholder-slate-500 focus:outline-none focus:border-cyan-axon"
               />
-              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5" />
+              <Search className="w-3.5 h-3.5 text-ink-muted absolute left-2.5 top-2.5" />
             </div>
-            <div className="text-[11px] text-slate-400">
+            <div className="text-[11px] text-ink-muted">
               Showing {applications.length} of {appTotal} applications • Page {appPage} / {appTotalPages}
             </div>
           </div>
@@ -856,7 +858,7 @@ export default function AdminPanelClient({
           <div className="overflow-x-auto border border-void-border rounded-xl">
             <table className="w-full text-left bg-void-card border-collapse">
               <thead>
-                <tr className="border-b border-void-border/80 bg-void-subtle text-slate-400 text-[11px] uppercase">
+                <tr className="border-b border-void-border bg-void-subtle text-ink-muted text-[11px] uppercase">
                   <th className="p-4">Candidate</th>
                   <th className="p-4">University / Roll No.</th>
                   <th className="p-4">Wing Assignment</th>
@@ -867,19 +869,19 @@ export default function AdminPanelClient({
               </thead>
               <tbody className="divide-y divide-void-border text-xs">
                 {applications.map((app) => (
-                  <tr key={app.id} className="hover:bg-void-50/50">
+                  <tr key={app.id} className="hover:bg-void-subtle/50">
                     <td className="p-4">
-                      <div className="font-semibold text-white font-sans">
+                      <div className="font-semibold text-ink font-sans">
                         {app.name}
                       </div>
-                      <div className="text-[11px] text-slate-400">
+                      <div className="text-[11px] text-ink-muted">
                         {app.email}
                       </div>
                     </td>
-                    <td className="p-4 text-slate-300 font-sans">
+                    <td className="p-4 text-slate-700 dark:text-slate-300 font-sans">
                       <div>{app.university}</div>
                       {(app.rollNumber || app.department) && (
-                        <div className="text-[10px] font-mono text-slate-400 mt-0.5">
+                        <div className="text-[10px] font-mono text-ink-muted mt-0.5">
                           {[app.rollNumber, app.department].filter(Boolean).join(" • ")}
                         </div>
                       )}
@@ -904,7 +906,7 @@ export default function AdminPanelClient({
                           ))}
                         </select>
                       ) : (
-                        <span className="px-2 py-0.5 rounded bg-void-400 border border-void-border text-cyan-axon text-[10px]">
+                        <span className="px-2 py-0.5 rounded bg-void-subtle border border-void-border text-cyan-axon text-[10px]">
                           {app.preferredWing}
                         </span>
                       )}
@@ -920,7 +922,7 @@ export default function AdminPanelClient({
                               [app.id]: e.target.value as PortalRole,
                             })
                           }
-                          className="bg-void-400 border border-void-border rounded px-2 py-1 text-slate-200 text-[11px]"
+                          className="bg-void-400 border border-void-border rounded px-2 py-1 text-ink text-[11px]"
                         >
                           <option value="APPROVED_MEMBER">Approved Member</option>
                           <option value="CO_DIRECTOR">Co-Director</option>
@@ -931,7 +933,7 @@ export default function AdminPanelClient({
                           <option value="SUPER_ADMIN">Super Admin</option>
                         </select>
                       ) : (
-                        <span className="text-slate-300 text-[11px]">
+                        <span className="text-slate-700 dark:text-slate-300 text-[11px]">
                           {app.roleType}
                         </span>
                       )}
@@ -942,16 +944,16 @@ export default function AdminPanelClient({
                           <span className="px-2 py-0.5 rounded bg-circuit-green/20 text-circuit-green font-bold text-[10px]">
                             APPROVED
                           </span>
-                          <div className="text-[10px] text-white">
+                          <div className="text-[10px] text-ink">
                             {app.generatedMemberId}
                           </div>
                         </div>
                       ) : app.status === "Rejected" ? (
-                        <span className="px-2 py-0.5 rounded bg-red-500/20 text-red-400 font-bold text-[10px]">
+                        <span className="px-2 py-0.5 rounded bg-red-500/20 text-red-500 font-bold text-[10px]">
                           REJECTED
                         </span>
                       ) : (
-                        <span className="px-2 py-0.5 rounded bg-yellow-500/20 text-yellow-400 font-bold text-[10px]">
+                        <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-600 dark:text-amber-400 font-bold text-[10px]">
                           PENDING
                         </span>
                       )}
@@ -962,24 +964,24 @@ export default function AdminPanelClient({
                           <button
                             type="button"
                             onClick={() => handleReviewApp(app.id, "Approved")}
-                            className="px-3 py-1.5 bg-circuit-green text-void-500 font-bold uppercase rounded text-[10px]"
+                            className="px-3 py-1.5 bg-circuit-green text-white dark:text-[#07090E] font-bold uppercase rounded text-[10px]"
                           >
                             Approve
                           </button>
                           <button
                             type="button"
                             onClick={() => handleReviewApp(app.id, "Rejected")}
-                            className="px-3 py-1.5 bg-void-400 border border-void-border text-slate-400 hover:text-red-400 rounded text-[10px]"
+                            className="px-3 py-1.5 bg-void-subtle border border-void-border text-ink-muted hover:text-red-500 rounded text-[10px]"
                           >
                             Reject
                           </button>
                         </div>
                       ) : app.status === "Pending" ? (
-                        <span className="text-slate-400 text-[10px]">
+                        <span className="text-ink-muted text-[10px]">
                           Super Admin Only
                         </span>
                       ) : (
-                        <span className="text-slate-400 text-[11px]">
+                        <span className="text-ink-muted text-[11px]">
                           Processed
                         </span>
                       )}
@@ -996,19 +998,19 @@ export default function AdminPanelClient({
                 type="button"
                 disabled={appPage <= 1}
                 onClick={() => setAppPage((p) => Math.max(1, p - 1))}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-void-border text-slate-300 disabled:opacity-40"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-void-border text-ink disabled:opacity-40"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
                 <span>Prev</span>
               </button>
-              <span className="text-slate-400">
+              <span className="text-ink-muted">
                 Page {appPage} of {appTotalPages}
               </span>
               <button
                 type="button"
                 disabled={appPage >= appTotalPages}
                 onClick={() => setAppPage((p) => Math.min(appTotalPages, p + 1))}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-void-border text-slate-300 disabled:opacity-40"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-void-border text-ink disabled:opacity-40"
               >
                 <span>Next</span>
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -1026,17 +1028,17 @@ export default function AdminPanelClient({
               onSubmit={handleCreateEventProposal}
               className="lg:col-span-2 p-6 rounded-xl bg-void-card border border-void-border space-y-4 h-fit"
             >
-              <h2 className="font-serif text-xl font-bold text-white font-sans">
+              <h2 className="font-serif text-xl font-bold text-ink font-sans">
                 Submit Event Proposal
               </h2>
-              <p className="text-slate-400 text-xs">
+              <p className="text-ink-muted text-xs">
                 Core Team proposals enter{" "}
-                <strong className="text-yellow-400">Pending Approval</strong> and
+                <strong className="text-amber-600 dark:text-amber-400">Pending Approval</strong> and
                 go live after Super Admin confirmation.
               </p>
 
               {evtError && (
-                <div className="p-3 rounded bg-red-500/10 border border-red-500/40 text-red-400 flex items-center gap-2">
+                <div className="p-3 rounded bg-red-500/10 border border-red-500/40 text-red-500 flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{evtError}</span>
                 </div>
@@ -1048,7 +1050,7 @@ export default function AdminPanelClient({
               )}
 
               <div>
-                <label className="block text-slate-300 mb-1 uppercase text-[10px]">
+                <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
                   Event Title *
                 </label>
                 <input
@@ -1056,19 +1058,19 @@ export default function AdminPanelClient({
                   required
                   value={evtTitle}
                   onChange={(e) => setEvtTitle(e.target.value)}
-                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white"
+                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-300 mb-1 uppercase text-[10px]">
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
                     Wing
                   </label>
                   <select
                     value={evtWing}
                     onChange={(e) => setEvtWing(e.target.value)}
-                    className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white"
+                    className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
                   >
                     {scopedWings.map((w) => (
                       <option key={w.id} value={w.id}>
@@ -1078,7 +1080,7 @@ export default function AdminPanelClient({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-slate-300 mb-1 uppercase text-[10px]">
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
                     Category
                   </label>
                   <select
@@ -1086,7 +1088,7 @@ export default function AdminPanelClient({
                     onChange={(e) =>
                       setEvtCategory(e.target.value as AxonEvent["category"])
                     }
-                    className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white"
+                    className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
                   >
                     <option value="Technical Workshop">Technical Workshop</option>
                     <option value="Bootcamp">Bootcamp</option>
@@ -1099,7 +1101,7 @@ export default function AdminPanelClient({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-300 mb-1 uppercase text-[10px]">
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
                     Date (YYYY-MM-DD)
                   </label>
                   <input
@@ -1107,11 +1109,11 @@ export default function AdminPanelClient({
                     required
                     value={evtDate}
                     onChange={(e) => setEvtDate(e.target.value)}
-                    className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white"
+                    className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-300 mb-1 uppercase text-[10px]">
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
                     Time
                   </label>
                   <input
@@ -1119,13 +1121,13 @@ export default function AdminPanelClient({
                     required
                     value={evtTime}
                     onChange={(e) => setEvtTime(e.target.value)}
-                    className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white"
+                    className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-slate-300 mb-1 uppercase text-[10px]">
+                <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
                   Location
                 </label>
                 <input
@@ -1133,13 +1135,13 @@ export default function AdminPanelClient({
                   required
                   value={evtLocation}
                   onChange={(e) => setEvtLocation(e.target.value)}
-                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white"
+                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-300 mb-1 uppercase text-[10px]">
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
                     Speaker Name
                   </label>
                   <input
@@ -1147,11 +1149,11 @@ export default function AdminPanelClient({
                     required
                     value={evtSpeakerName}
                     onChange={(e) => setEvtSpeakerName(e.target.value)}
-                    className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white"
+                    className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-300 mb-1 uppercase text-[10px]">
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
                     Speaker Title
                   </label>
                   <input
@@ -1159,13 +1161,13 @@ export default function AdminPanelClient({
                     required
                     value={evtSpeakerTitle}
                     onChange={(e) => setEvtSpeakerTitle(e.target.value)}
-                    className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white"
+                    className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-slate-300 mb-1 uppercase text-[10px]">
+                <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
                   Description (min 15 chars) *
                 </label>
                 <textarea
@@ -1173,12 +1175,12 @@ export default function AdminPanelClient({
                   required
                   value={evtDescription}
                   onChange={(e) => setEvtDescription(e.target.value)}
-                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white font-sans"
+                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink font-sans"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-300 mb-1 uppercase text-[10px]">
+                <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
                   Official Registration / Joining Link (Optional)
                 </label>
                 <input
@@ -1186,18 +1188,18 @@ export default function AdminPanelClient({
                   value={evtExternalUrl}
                   onChange={(e) => setEvtExternalUrl(e.target.value)}
                   placeholder="https://meet.askme.pk/session"
-                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white"
+                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-300 mb-1 uppercase text-[10px]">
+                <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
                   Event Poster Asset
                 </label>
                 <select
                   value={evtPosterImage}
                   onChange={(e) => setEvtPosterImage(e.target.value)}
-                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white"
+                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
                 >
                   <option value="/assets/poster-launch.png">Launch Symposium Plate</option>
                   <option value="/assets/poster-systems.png">Distributed Systems Plate</option>
@@ -1207,32 +1209,32 @@ export default function AdminPanelClient({
               </div>
 
               <div>
-                <label className="block text-slate-300 mb-1 uppercase text-[10px]">
+                <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
                   Event Schedule (Time | Topic | Speaker per line)
                 </label>
                 <textarea
                   rows={2}
                   value={evtScheduleInput}
                   onChange={(e) => setEvtScheduleInput(e.target.value)}
-                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white"
+                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-300 mb-1 uppercase text-[10px]">
+                <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
                   Syllabus Topics (one per line)
                 </label>
                 <textarea
                   rows={2}
                   value={evtCurriculum}
                   onChange={(e) => setEvtCurriculum(e.target.value)}
-                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white"
+                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
                 />
               </div>
 
               <button
                 type="submit"
-                className="w-full py-2.5 bg-cyan-axon text-void-500 font-bold uppercase rounded hover:bg-cyan-300"
+                className="w-full py-2.5 bg-cyan-axon text-white dark:text-[#07090E] font-bold uppercase rounded hover:opacity-90"
               >
                 Submit Proposal (Pending Approval)
               </button>
@@ -1242,8 +1244,8 @@ export default function AdminPanelClient({
           <div
             className={`${canProposeEvent ? "lg:col-span-3" : "lg:col-span-5"} space-y-3`}
           >
-            <div className="text-white font-semibold uppercase text-[11px]">
-              Events & Proposals ({events.length})
+            <div className="text-ink font-semibold uppercase text-[11px]">
+              Events &amp; Proposals ({events.length})
             </div>
             {events.map((evt) => (
               <div
@@ -1255,21 +1257,21 @@ export default function AdminPanelClient({
                     <span
                       className={`px-2 py-0.5 rounded font-bold text-[10px] ${
                         evt.status === "Pending Approval"
-                          ? "bg-yellow-500/20 text-yellow-400"
+                          ? "bg-amber-500/20 text-amber-600 dark:text-amber-400"
                           : evt.status === "Rejected"
-                          ? "bg-red-500/20 text-red-400"
+                          ? "bg-red-500/20 text-red-500"
                           : "bg-circuit-green/20 text-circuit-green"
                       }`}
                     >
                       {evt.status.toUpperCase()}
                     </span>
-                    <span className="text-slate-400">{evt.date}</span>
+                    <span className="text-ink-muted">{evt.date}</span>
                     <span className="text-cyan-axon">({evt.wingId})</span>
                   </div>
-                  <div className="font-serif text-base font-bold text-white font-sans">
+                  <div className="font-serif text-base font-bold text-ink font-sans">
                     {evt.title}
                   </div>
-                  <div className="text-[11px] text-slate-400">
+                  <div className="text-[11px] text-ink-muted">
                     Proposed by {evt.submittedBy} • {evt.attendeeCount} attendees
                   </div>
                 </div>
@@ -1281,14 +1283,14 @@ export default function AdminPanelClient({
                       onClick={() =>
                         handleModerateEvent(evt.id, "Registrations Open")
                       }
-                      className="px-3 py-1.5 bg-circuit-green text-void-500 font-bold uppercase rounded text-[10px]"
+                      className="px-3 py-1.5 bg-circuit-green text-white dark:text-[#07090E] font-bold uppercase rounded text-[10px]"
                     >
-                      Approve & Publish
+                      Approve &amp; Publish
                     </button>
                     <button
                       type="button"
                       onClick={() => handleModerateEvent(evt.id, "Rejected")}
-                      className="px-3 py-1.5 bg-void-400 border border-void-border text-red-400 rounded text-[10px]"
+                      className="px-3 py-1.5 bg-void-subtle border border-void-border text-red-500 rounded text-[10px]"
                     >
                       Reject
                     </button>
@@ -1307,18 +1309,18 @@ export default function AdminPanelClient({
           <div className="p-6 rounded-xl bg-void-card border border-cyan-axon/40 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-void-border pb-4">
               <div>
-                <h2 className="font-serif text-xl font-bold text-white font-sans">
+                <h2 className="font-serif text-xl font-bold text-ink font-sans">
                   Technical Wing — Bulk CSV Certificate Uploader
                 </h2>
-                <p className="text-slate-400 text-xs">
-                  Download the template CSV, populate attendee names & serial IDs,
+                <p className="text-ink-muted text-xs">
+                  Download the template CSV, populate attendee names &amp; serial IDs,
                   and bulk publish into the{" "}
                   <code className="text-cyan-axon">/verify</code> database.
                 </p>
               </div>
               <a
                 href="/api/certificates/csv"
-                className="px-4 py-2 bg-void-subtle border border-cyan-axon text-cyan-axon hover:bg-cyan-axon hover:text-void-500 rounded font-bold uppercase flex items-center gap-2 shrink-0 transition-colors"
+                className="px-4 py-2 bg-void-subtle border border-cyan-axon text-cyan-axon hover:bg-cyan-axon hover:text-white dark:hover:text-[#07090E] rounded font-bold uppercase flex items-center gap-2 shrink-0 transition-colors"
               >
                 <Download className="w-4 h-4" />
                 <span>Download CSV Template</span>
@@ -1326,7 +1328,7 @@ export default function AdminPanelClient({
             </div>
 
             {csvUploadError && (
-              <div className="p-3 rounded bg-red-500/10 border border-red-500/40 text-red-400 flex items-center gap-2">
+              <div className="p-3 rounded bg-red-500/10 border border-red-500/40 text-red-500 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{csvUploadError}</span>
               </div>
@@ -1340,10 +1342,10 @@ export default function AdminPanelClient({
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div>
-                <label className="block text-slate-300 mb-2 uppercase text-[11px]">
+                <label className="block text-slate-700 dark:text-slate-300 mb-2 uppercase text-[11px]">
                   Upload Filled CSV File
                 </label>
-                <label className="flex items-center justify-center gap-2 p-6 border-2 border-dashed border-void-border hover:border-cyan-axon rounded-lg bg-void-subtle cursor-pointer text-slate-200 transition-colors">
+                <label className="flex items-center justify-center gap-2 p-6 border-2 border-dashed border-void-border hover:border-cyan-axon rounded-lg bg-void-subtle cursor-pointer text-ink transition-colors">
                   <Upload className="w-5 h-5 text-cyan-axon" />
                   <span>Select .csv Certificate Sheet to Import</span>
                   <input
@@ -1356,18 +1358,18 @@ export default function AdminPanelClient({
               </div>
 
               <form onSubmit={handleCsvPasteUpload} className="space-y-2">
-                <label className="block text-slate-300 uppercase text-[11px]">
+                <label className="block text-slate-700 dark:text-slate-300 uppercase text-[11px]">
                   Or Paste CSV Rows Directly
                 </label>
                 <textarea
                   rows={4}
                   value={csvPaste}
                   onChange={(e) => setCsvPaste(e.target.value)}
-                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white text-[11px] font-mono"
+                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink text-[11px] font-mono"
                 />
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-cyan-axon text-void-500 font-bold uppercase rounded hover:bg-cyan-300"
+                  className="px-4 py-2 bg-cyan-axon text-white dark:text-[#07090E] font-bold uppercase rounded hover:opacity-90"
                 >
                   Import CSV Rows
                 </button>
@@ -1377,13 +1379,13 @@ export default function AdminPanelClient({
 
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
             <div className="lg:col-span-2 p-6 rounded-xl bg-void-card border border-void-border space-y-4 h-fit">
-              <h3 className="font-serif text-lg font-bold text-white font-sans">
+              <h3 className="font-serif text-lg font-bold text-ink font-sans">
                 Issue Single Certificate
               </h3>
               {certIssuedSuccess && (
                 <div className="p-3 rounded bg-circuit-green/10 border border-circuit-green/40 text-circuit-green text-xs">
                   Anchored:{" "}
-                  <strong className="text-white">{certIssuedSuccess}</strong>
+                  <strong className="text-ink">{certIssuedSuccess}</strong>
                 </div>
               )}
               <form onSubmit={handleIssueCertificate} className="space-y-3">
@@ -1393,14 +1395,14 @@ export default function AdminPanelClient({
                   value={certRecipient}
                   onChange={(e) => setCertRecipient(e.target.value)}
                   placeholder="Recipient Full Name"
-                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white"
+                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
                 />
                 <select
                   value={certType}
                   onChange={(e) =>
                     setCertType(e.target.value as VerifiedCertificate["type"])
                   }
-                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white"
+                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
                 >
                   <option value="Technical Distinction">
                     Technical Distinction
@@ -1418,11 +1420,11 @@ export default function AdminPanelClient({
                   value={certRole}
                   onChange={(e) => setCertRole(e.target.value)}
                   placeholder="Citation / Event / Role"
-                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white"
+                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
                 />
                 <button
                   type="submit"
-                  className="w-full py-2.5 bg-cyan-axon text-void-500 font-bold uppercase rounded"
+                  className="w-full py-2.5 bg-cyan-axon text-white dark:text-[#07090E] font-bold uppercase rounded"
                 >
                   Anchor Single Certificate
                 </button>
@@ -1431,7 +1433,7 @@ export default function AdminPanelClient({
 
             <div className="lg:col-span-3 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="text-white font-semibold uppercase text-[11px]">
+                <div className="text-ink font-semibold uppercase text-[11px]">
                   Verified Certificate Registry (Page {certPage} / {certTotalPages})
                 </div>
                 <div className="relative">
@@ -1441,9 +1443,9 @@ export default function AdminPanelClient({
                     value={certSearch}
                     onChange={(e) => setCertSearch(e.target.value)}
                     placeholder="Search serial or recipient..."
-                    className="bg-void-card border border-void-border rounded px-3 py-1.5 pl-7 text-[11px] text-white"
+                    className="bg-void-card border border-void-border rounded px-3 py-1.5 pl-7 text-[11px] text-ink"
                   />
-                  <Search className="w-3 h-3 text-slate-500 absolute left-2 top-2" />
+                  <Search className="w-3 h-3 text-ink-muted absolute left-2 top-2" />
                 </div>
               </div>
               {certificates.slice(0, 12).map((cert) => (
@@ -1457,7 +1459,7 @@ export default function AdminPanelClient({
                         className={`px-2 py-0.5 rounded font-bold text-[10px] ${
                           cert.status === "Active"
                             ? "bg-circuit-green/20 text-circuit-green"
-                            : "bg-red-500/20 text-red-400"
+                            : "bg-red-500/20 text-red-500"
                         }`}
                       >
                         {cert.status.toUpperCase()}
@@ -1469,14 +1471,14 @@ export default function AdminPanelClient({
                         {cert.certCode}
                       </Link>
                     </div>
-                    <div className="font-serif text-sm font-bold text-white font-sans">
+                    <div className="font-serif text-sm font-bold text-ink font-sans">
                       {cert.recipientName} — {cert.eventOrRole}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleToggleCertificate(cert.certCode)}
-                    className="px-3 py-1.5 rounded border border-void-border text-slate-300 hover:border-cyan-axon text-[10px] uppercase flex items-center gap-1"
+                    className="px-3 py-1.5 rounded border border-void-border text-ink hover:border-cyan-axon text-[10px] uppercase flex items-center gap-1"
                   >
                     <Ban className="w-3 h-3" />
                     <span>
@@ -1491,7 +1493,7 @@ export default function AdminPanelClient({
                     type="button"
                     disabled={certPage <= 1}
                     onClick={() => setCertPage((p) => Math.max(1, p - 1))}
-                    className="px-3 py-1 rounded border border-void-border text-slate-300 disabled:opacity-40"
+                    className="px-3 py-1 rounded border border-void-border text-ink disabled:opacity-40"
                   >
                     Prev
                   </button>
@@ -1499,7 +1501,7 @@ export default function AdminPanelClient({
                     type="button"
                     disabled={certPage >= certTotalPages}
                     onClick={() => setCertPage((p) => Math.min(certTotalPages, p + 1))}
-                    className="px-3 py-1 rounded border border-void-border text-slate-300 disabled:opacity-40"
+                    className="px-3 py-1 rounded border border-void-border text-ink disabled:opacity-40"
                   >
                     Next
                   </button>
@@ -1515,14 +1517,14 @@ export default function AdminPanelClient({
                   <button
                     type="button"
                     onClick={() => void refreshJobs()}
-                    className="inline-flex items-center gap-1 text-[10px] text-slate-300 hover:text-white"
+                    className="inline-flex items-center gap-1 text-[10px] text-ink-muted hover:text-ink"
                   >
                     <RefreshCw className="w-3 h-3" />
                     Refresh
                   </button>
                 </div>
                 {jobs.length === 0 ? (
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-ink-muted">
                     No background CSV or email jobs queued in this session yet.
                   </p>
                 ) : (
@@ -1532,7 +1534,7 @@ export default function AdminPanelClient({
                         key={j.id}
                         className="p-2 rounded bg-void-card border border-void-border flex items-center justify-between text-[11px]"
                       >
-                        <span className="text-slate-200 truncate mr-2">
+                        <span className="text-ink truncate mr-2">
                           {j.summary}
                         </span>
                         <span
@@ -1540,7 +1542,7 @@ export default function AdminPanelClient({
                             j.status === "completed"
                               ? "bg-circuit-green/15 text-circuit-green"
                               : j.status === "failed"
-                              ? "bg-red-500/15 text-red-400"
+                              ? "bg-red-500/15 text-red-500"
                               : "bg-cyan-axon/15 text-cyan-axon"
                           }`}
                         >
@@ -1560,7 +1562,7 @@ export default function AdminPanelClient({
       {activeTab === "moderation" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           <div className="space-y-4">
-            <h2 className="font-serif text-xl font-bold text-white font-sans">
+            <h2 className="font-serif text-xl font-bold text-ink font-sans">
               Member Projects ({projects.length})
             </h2>
             {projects.map((p) => (
@@ -1573,14 +1575,14 @@ export default function AdminPanelClient({
                     className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                       p.status === "Verified & Active"
                         ? "bg-circuit-green/20 text-circuit-green"
-                        : "bg-yellow-500/20 text-yellow-400"
+                        : "bg-amber-500/20 text-amber-600 dark:text-amber-400"
                     }`}
                   >
                     {p.status}
                   </span>
-                  <span className="text-slate-400">{p.author.name}</span>
+                  <span className="text-ink-muted">{p.author.name}</span>
                 </div>
-                <div className="font-serif font-bold text-white text-base font-sans">
+                <div className="font-serif font-bold text-ink text-base font-sans">
                   {p.title}
                 </div>
                 {canApproveAll ? (
@@ -1590,20 +1592,20 @@ export default function AdminPanelClient({
                       onClick={() =>
                         handleModerateProject(p.id, "Verified & Active")
                       }
-                      className="px-3 py-1 bg-circuit-green/20 text-circuit-green border border-circuit-green/40 rounded text-[10px]"
+                      className="px-3 py-1 bg-circuit-green/15 text-circuit-green border border-circuit-green/40 rounded text-[10px]"
                     >
-                      Approve & Publish
+                      Approve &amp; Publish
                     </button>
                     <button
                       type="button"
                       onClick={() => handleModerateProject(p.id, "Rejected")}
-                      className="px-3 py-1 bg-red-500/10 text-red-400 border border-red-500/30 rounded text-[10px]"
+                      className="px-3 py-1 bg-red-500/10 text-red-500 border border-red-500/30 rounded text-[10px]"
                     >
                       Reject
                     </button>
                   </div>
                 ) : (
-                  <div className="text-[10px] text-slate-500 pt-1">
+                  <div className="text-[10px] text-ink-muted pt-1">
                     Super Admin approval required before public showcase.
                   </div>
                 )}
@@ -1612,7 +1614,7 @@ export default function AdminPanelClient({
           </div>
 
           <div className="space-y-4">
-            <h2 className="font-serif text-xl font-bold text-white font-sans">
+            <h2 className="font-serif text-xl font-bold text-ink font-sans">
               Member Blog Posts ({blogs.length})
             </h2>
             {blogs.map((b) => (
@@ -1625,14 +1627,14 @@ export default function AdminPanelClient({
                     className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                       b.status === "Published"
                         ? "bg-circuit-green/20 text-circuit-green"
-                        : "bg-yellow-500/20 text-yellow-400"
+                        : "bg-amber-500/20 text-amber-600 dark:text-amber-400"
                     }`}
                   >
                     {b.status}
                   </span>
-                  <span className="text-slate-400">{b.author.name}</span>
+                  <span className="text-ink-muted">{b.author.name}</span>
                 </div>
-                <div className="font-serif font-bold text-white text-base font-sans">
+                <div className="font-serif font-bold text-ink text-base font-sans">
                   {b.title}
                 </div>
                 {canApproveAll ? (
@@ -1640,20 +1642,20 @@ export default function AdminPanelClient({
                     <button
                       type="button"
                       onClick={() => handleModerateBlog(b.id, "Published")}
-                      className="px-3 py-1 bg-circuit-green/20 text-circuit-green border border-circuit-green/40 rounded text-[10px]"
+                      className="px-3 py-1 bg-circuit-green/15 text-circuit-green border border-circuit-green/40 rounded text-[10px]"
                     >
-                      Approve & Publish
+                      Approve &amp; Publish
                     </button>
                     <button
                       type="button"
                       onClick={() => handleModerateBlog(b.id, "Rejected")}
-                      className="px-3 py-1 bg-red-500/10 text-red-400 border border-red-500/30 rounded text-[10px]"
+                      className="px-3 py-1 bg-red-500/10 text-red-500 border border-red-500/30 rounded text-[10px]"
                     >
                       Reject
                     </button>
                   </div>
                 ) : (
-                  <div className="text-[10px] text-slate-500 pt-1">
+                  <div className="text-[10px] text-ink-muted pt-1">
                     Super Admin approval required before public listing.
                   </div>
                 )}
@@ -1670,7 +1672,7 @@ export default function AdminPanelClient({
             onSubmit={handleCreateTask}
             className="p-6 rounded-xl bg-void-card border border-void-border space-y-4 h-fit"
           >
-            <h2 className="font-serif text-xl font-bold text-white font-sans">
+            <h2 className="font-serif text-xl font-bold text-ink font-sans">
               Assign Wing Deliverable
             </h2>
             <input
@@ -1679,12 +1681,12 @@ export default function AdminPanelClient({
               value={taskTitle}
               onChange={(e) => setTaskTitle(e.target.value)}
               placeholder="Task title (e.g., Audit Q4 certificates)"
-              className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white"
+              className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
             />
             <select
               value={taskWing}
               onChange={(e) => setTaskWing(e.target.value)}
-              className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white"
+              className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
             >
               {scopedWings.map((w) => (
                 <option key={w.id} value={w.id}>
@@ -1698,7 +1700,7 @@ export default function AdminPanelClient({
               value={taskOwner}
               onChange={(e) => setTaskOwner(e.target.value)}
               placeholder="Assigned Officer"
-              className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white"
+              className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
             />
             <input
               type="text"
@@ -1706,11 +1708,11 @@ export default function AdminPanelClient({
               value={taskDue}
               onChange={(e) => setTaskDue(e.target.value)}
               placeholder="Due date YYYY-MM-DD"
-              className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white"
+              className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
             />
             <button
               type="submit"
-              className="w-full py-2.5 bg-cyan-axon text-void-500 font-bold uppercase rounded"
+              className="w-full py-2.5 bg-cyan-axon text-white dark:text-[#07090E] font-bold uppercase rounded"
             >
               Create Task
             </button>
@@ -1725,13 +1727,13 @@ export default function AdminPanelClient({
                 <div>
                   <div className="flex items-center gap-2 text-[10px] mb-1">
                     <span className="text-cyan-axon uppercase">{t.wingId}</span>
-                    <span className="text-slate-500">•</span>
-                    <span className="text-slate-400">Due: {t.dueDate}</span>
+                    <span className="text-ink-muted">•</span>
+                    <span className="text-ink-muted">Due: {t.dueDate}</span>
                   </div>
-                  <div className="font-serif text-base font-bold text-white font-sans">
+                  <div className="font-serif text-base font-bold text-ink font-sans">
                     {t.title}
                   </div>
-                  <div className="text-[11px] text-slate-400">
+                  <div className="text-[11px] text-ink-muted">
                     Owner: {t.ownerName} ({t.ownerRole})
                   </div>
                 </div>
@@ -1756,12 +1758,12 @@ export default function AdminPanelClient({
         </div>
       )}
 
-      {/* Tab: Finance & Audit Logs (Auditor / Advisor / Super Admin) */}
+      {/* Tab: Finance & Audit Logs */}
       {activeTab === "finance" && canSeeFinance && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           <div className="space-y-3">
-            <h2 className="font-serif text-xl font-bold text-white font-sans">
-              Budgets, Sponsorships & Expense Ledger
+            <h2 className="font-serif text-xl font-bold text-ink font-sans">
+              Budgets, Sponsorships &amp; Expense Ledger
             </h2>
             {financeList.map((f) => (
               <div
@@ -1772,13 +1774,13 @@ export default function AdminPanelClient({
                   <div className="text-[10px] text-cyan-axon uppercase">
                     {f.category} • {f.wingId}
                   </div>
-                  <div className="font-bold text-white font-sans text-sm">
+                  <div className="font-bold text-ink font-sans text-sm">
                     {f.title}
                   </div>
-                  <div className="text-[10px] text-slate-400">{f.date}</div>
+                  <div className="text-[10px] text-ink-muted">{f.date}</div>
                 </div>
                 <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2">
-                  <div className="text-base font-bold text-white">
+                  <div className="text-base font-bold text-ink">
                     PKR {f.amountPkr.toLocaleString()}
                   </div>
                   <select
@@ -1802,7 +1804,7 @@ export default function AdminPanelClient({
           </div>
 
           <div className="space-y-3">
-            <h2 className="font-serif text-xl font-bold text-white font-sans">
+            <h2 className="font-serif text-xl font-bold text-ink font-sans">
               Immutable Audit Log ({initialAuditLogs.length})
             </h2>
             {initialAuditLogs.slice(0, 20).map((log) => (
@@ -1812,12 +1814,12 @@ export default function AdminPanelClient({
               >
                 <div className="flex justify-between text-cyan-axon">
                   <span>{log.action}</span>
-                  <span className="text-slate-500">
+                  <span className="text-ink-muted">
                     {log.timestamp.split("T")[0]}
                   </span>
                 </div>
-                <div className="text-white mt-0.5">{log.target}</div>
-                <div className="text-[10px] text-slate-400">
+                <div className="text-ink mt-0.5">{log.target}</div>
+                <div className="text-[10px] text-ink-muted">
                   Actor: {log.actorName} ({log.actorRole})
                 </div>
               </div>
@@ -1833,7 +1835,7 @@ export default function AdminPanelClient({
             onSubmit={handleAwardEndorsement}
             className="p-6 rounded-xl bg-void-card border border-void-border space-y-4 h-fit"
           >
-            <h2 className="font-serif text-xl font-bold text-white font-sans">
+            <h2 className="font-serif text-xl font-bold text-ink font-sans">
               Award Director Endorsement Badge
             </h2>
             {endorseSuccess && (
@@ -1844,7 +1846,7 @@ export default function AdminPanelClient({
             <select
               value={endorseTarget}
               onChange={(e) => setEndorseTarget(e.target.value)}
-              className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white"
+              className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink"
             >
               {membersList.map((m) => (
                 <option key={m.username} value={m.username}>
@@ -1858,7 +1860,7 @@ export default function AdminPanelClient({
               value={endorseBadge}
               onChange={(e) => setEndorseBadge(e.target.value)}
               placeholder="Badge title (e.g. Zero-Downtime Lead)"
-              className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white"
+              className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink"
             />
             <textarea
               rows={3}
@@ -1866,22 +1868,22 @@ export default function AdminPanelClient({
               value={endorseNote}
               onChange={(e) => setEndorseNote(e.target.value)}
               placeholder="Endorsement statement..."
-              className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-white font-sans"
+              className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink font-sans"
             />
             <button
               type="submit"
-              className="px-6 py-2.5 bg-cyan-axon text-void-500 font-bold uppercase rounded"
+              className="px-6 py-2.5 bg-cyan-axon text-white dark:text-[#07090E] font-bold uppercase rounded"
             >
               Award Contribution Badge
             </button>
           </form>
 
           <div className="space-y-4">
-            <h2 className="font-serif text-xl font-bold text-white font-sans">
+            <h2 className="font-serif text-xl font-bold text-ink font-sans">
               Institutional Inquiries ({initialInquiries.length})
             </h2>
             {initialInquiries.length === 0 ? (
-              <div className="p-6 rounded-xl bg-void-card border border-void-border text-slate-400 flex items-center gap-2">
+              <div className="p-6 rounded-xl bg-void-card border border-void-border text-ink-muted flex items-center gap-2">
                 <Mail className="w-4 h-4" />
                 <span>No inquiries visible in current scope.</span>
               </div>
@@ -1893,12 +1895,12 @@ export default function AdminPanelClient({
                 >
                   <div className="flex justify-between text-cyan-axon">
                     <span>{inq.subject}</span>
-                    <span className="text-slate-400">{inq.createdAt}</span>
+                    <span className="text-ink-muted">{inq.createdAt}</span>
                   </div>
-                  <div className="font-bold text-white font-sans">
+                  <div className="font-bold text-ink font-sans">
                     {inq.name} ({inq.organization})
                   </div>
-                  <div className="text-slate-300 font-sans text-xs">
+                  <div className="text-slate-700 dark:text-slate-300 font-sans text-xs">
                     {inq.message}
                   </div>
                 </div>
@@ -1908,7 +1910,7 @@ export default function AdminPanelClient({
         </div>
       )}
 
-      {/* Tab: Users & Password Governance (STRICTLY SUPER_ADMIN ONLY) */}
+      {/* Tab: Users & Password Governance */}
       {activeTab === "users" && canManagePasswords && (
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
           <form
@@ -1919,18 +1921,18 @@ export default function AdminPanelClient({
               <KeyRound className="w-4 h-4" />
               <span>SUPER_ADMIN Credential Governance</span>
             </div>
-            <h2 className="font-serif text-xl font-bold text-white font-sans">
+            <h2 className="font-serif text-xl font-bold text-ink font-sans">
               Set / Reset Account Password
             </h2>
-            <p className="text-slate-400 text-xs leading-relaxed font-sans">
+            <p className="text-ink-muted text-xs leading-relaxed font-sans">
               Exclusive authority granted only to the AXON President (
-              <strong className="text-white">SUPER_ADMIN</strong>). Resets apply
+              <strong className="text-ink">SUPER_ADMIN</strong>). Resets apply
               immediately using salted <code className="text-cyan-axon">scrypt</code>{" "}
               digests and record an immutable audit trail entry.
             </p>
 
             {passwordError && (
-              <div className="p-3 rounded bg-red-500/10 border border-red-500/40 text-red-400 text-xs">
+              <div className="p-3 rounded bg-red-500/10 border border-red-500/40 text-red-500 text-xs">
                 {passwordError}
               </div>
             )}
@@ -1943,7 +1945,7 @@ export default function AdminPanelClient({
             <div>
               <label
                 htmlFor="admin-reset-user"
-                className="block text-slate-300 mb-1 uppercase text-[10px]"
+                className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]"
               >
                 Target Member Account (@askme.pk)
               </label>
@@ -1951,7 +1953,7 @@ export default function AdminPanelClient({
                 id="admin-reset-user"
                 value={resetUsername}
                 onChange={(e) => setResetUsername(e.target.value)}
-                className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-white text-xs"
+                className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink text-xs"
               >
                 {membersList.map((m) => (
                   <option key={m.username} value={m.username}>
@@ -1964,7 +1966,7 @@ export default function AdminPanelClient({
             <div>
               <label
                 htmlFor="admin-new-password"
-                className="block text-slate-300 mb-1 uppercase text-[10px]"
+                className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]"
               >
                 New Password (min 8 characters) *
               </label>
@@ -1978,14 +1980,14 @@ export default function AdminPanelClient({
                   value={newPasswordInput}
                   onChange={(e) => setNewPasswordInput(e.target.value)}
                   placeholder="Enter new institutional password"
-                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 pr-10 text-white"
+                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 pr-10 text-ink"
                 />
                 <button
                   type="button"
                   aria-label={showNewPassword ? "Hide password" : "Show password"}
                   aria-pressed={showNewPassword}
                   onClick={() => setShowNewPassword((p) => !p)}
-                  className="absolute right-2 top-1.5 p-1 text-slate-400 hover:text-white"
+                  className="absolute right-2 top-1.5 p-1 text-ink-muted hover:text-ink"
                 >
                   {showNewPassword ? (
                     <EyeOff className="w-4 h-4" />
@@ -1998,7 +2000,7 @@ export default function AdminPanelClient({
 
             <button
               type="submit"
-              className="w-full py-2.5 bg-cyan-axon text-void-500 font-bold uppercase rounded hover:bg-cyan-300"
+              className="w-full py-2.5 bg-cyan-axon text-white dark:text-[#07090E] font-bold uppercase rounded hover:opacity-90"
             >
               Update Account Password
             </button>
@@ -2006,8 +2008,8 @@ export default function AdminPanelClient({
 
           <div className="lg:col-span-3 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="text-white font-semibold uppercase text-[11px]">
-                All Directory & Council Accounts ({membersList.length})
+              <div className="text-ink font-semibold uppercase text-[11px]">
+                All Directory &amp; Council Accounts ({membersList.length})
               </div>
               <input
                 aria-label="Filter member directory accounts"
@@ -2015,7 +2017,7 @@ export default function AdminPanelClient({
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
                 placeholder="Search name, @askme.pk, wing..."
-                className="bg-void-card border border-void-border rounded px-3 py-1.5 text-xs text-white"
+                className="bg-void-card border border-void-border rounded px-3 py-1.5 text-xs text-ink"
               />
             </div>
 
@@ -2034,21 +2036,21 @@ export default function AdminPanelClient({
                   >
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-sans font-bold text-white text-sm">
+                        <span className="font-sans font-bold text-ink text-sm">
                           {m.name}
                         </span>
                         <span className="text-[10px] px-2 py-0.5 rounded bg-void-subtle border border-void-border text-cyan-axon">
                           {m.memberId}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-400">
+                      <div className="text-[11px] text-ink-muted">
                         {m.email} • {m.wing} ({m.rbacRole})
                       </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <Link
                         href={`/portfolio/${m.username}`}
-                        className="px-2.5 py-1 rounded border border-void-border text-slate-300 hover:border-cyan-axon text-[10px]"
+                        className="px-2.5 py-1 rounded border border-void-border text-ink hover:border-cyan-axon text-[10px]"
                       >
                         Portfolio
                       </Link>
@@ -2059,7 +2061,7 @@ export default function AdminPanelClient({
                           setPasswordStatus(null);
                           setPasswordError(null);
                         }}
-                        className="px-2.5 py-1 rounded bg-void-subtle border border-cyan-axon/40 text-cyan-axon hover:bg-cyan-axon hover:text-void-500 text-[10px] font-bold"
+                        className="px-2.5 py-1 rounded bg-void-subtle border border-cyan-axon/40 text-cyan-axon hover:bg-cyan-axon hover:text-white dark:hover:text-[#07090E] text-[10px] font-bold"
                       >
                         Select for Reset
                       </button>
@@ -2071,10 +2073,10 @@ export default function AdminPanelClient({
         </div>
       )}
 
-      {/* Tab: Internal Governance Hierarchy (Safe internal-only view of Reports To) */}
+      {/* Tab: Internal Governance Hierarchy */}
       {activeTab === "wings" && (
         <div className="space-y-4">
-          <div className="text-slate-400 text-xs">
+          <div className="text-ink-muted text-xs">
             Internal Governance Roster (Logged-in Portal Only — Reports To is
             hidden from public pages)
           </div>
@@ -2088,10 +2090,10 @@ export default function AdminPanelClient({
                   <span>{w.code}</span>
                   <span className="text-circuit-green">{w.status}</span>
                 </div>
-                <div className="font-serif font-bold text-white text-sm font-sans">
+                <div className="font-serif font-bold text-ink text-sm font-sans">
                   {w.name}
                 </div>
-                <div className="text-slate-300 text-[11px] mt-1">
+                <div className="text-slate-700 dark:text-slate-300 text-[11px] mt-1">
                   Director: {w.lead} • Co-Director: {w.coLead}
                 </div>
                 <div className="text-cyan-axon text-[11px] mt-1">

@@ -2,7 +2,9 @@ import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Clock, Calendar } from "lucide-react";
-import { readDb } from "@/lib/db";
+import { BLOGS } from "@/data/axonData";
+import { queryBlogs } from "@/lib/db";
+import { isSupabaseConfigured } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
@@ -13,9 +15,17 @@ export const metadata: Metadata = {
   alternates: { canonical: "https://askme.pk/blogs" },
 };
 
-export default function BlogsPage() {
-  const db = readDb();
-  const publishedBlogs = db.blogs.filter((b) => b.status === "Published");
+export default async function BlogsPage() {
+  const res = await queryBlogs({
+    includeUnapproved: false,
+    page: 1,
+    limit: 50,
+  }).catch(() => ({ items: [] }));
+
+  const publishedBlogs =
+    res.items.length > 0 || isSupabaseConfigured()
+      ? res.items
+      : BLOGS.filter((b) => b.status === "Published");
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
@@ -23,10 +33,10 @@ export default function BlogsPage() {
         <div className="text-xs font-mono uppercase tracking-widest text-cyan-axon mb-3">
           TECHNICAL PUBLICATIONS // RESEARCH ESSAYS
         </div>
-        <h1 className="font-serif text-3xl sm:text-5xl font-normal text-white leading-tight">
-          AXON Engineering Monographs & Technical Insights
+        <h1 className="font-serif text-3xl sm:text-5xl font-normal text-ink leading-tight">
+          AXON Engineering Monographs &amp; Technical Insights
         </h1>
-        <p className="mt-6 text-base sm:text-lg text-slate-300 font-sans leading-relaxed">
+        <p className="mt-6 text-base sm:text-lg text-slate-700 dark:text-slate-300 font-sans leading-relaxed">
           In-depth technical papers, architecture retrospectives, and systems
           programming tutorials authored by AXON research fellows and
           directorate leads.
@@ -37,26 +47,26 @@ export default function BlogsPage() {
         {publishedBlogs.map((post) => (
           <article
             key={post.id}
-            className="p-8 rounded-xl bg-void-card border border-void-border hover:border-slate-600 transition-all flex flex-col justify-between"
+            className="p-8 rounded-xl bg-void-card border border-void-border hover:border-cyan-axon/40 transition-colors flex flex-col justify-between"
           >
             <div>
-              <div className="flex items-center gap-3 font-mono text-xs text-slate-400 mb-4">
+              <div className="flex items-center gap-3 font-mono text-xs text-ink-muted mb-4">
                 <div className="flex items-center gap-1.5">
                   <Calendar className="w-3.5 h-3.5 text-cyan-axon" />
                   <span>{post.publishedAt}</span>
                 </div>
                 <span>•</span>
                 <div className="flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-slate-500" />
+                  <Clock className="w-3.5 h-3.5 text-ink-muted" />
                   <span>{post.readTime}</span>
                 </div>
               </div>
 
-              <h2 className="font-serif text-2xl font-bold text-white mb-3 hover:text-cyan-axon transition-colors">
+              <h2 className="font-serif text-2xl font-bold text-ink mb-3 hover:text-cyan-axon transition-colors">
                 <Link href={`/blogs/${post.slug}`}>{post.title}</Link>
               </h2>
 
-              <p className="text-sm text-slate-300 font-sans leading-relaxed mb-6">
+              <p className="text-sm text-ink-muted font-sans leading-relaxed mb-6">
                 {post.summary}
               </p>
 
@@ -64,7 +74,7 @@ export default function BlogsPage() {
                 {post.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="px-2.5 py-0.5 rounded bg-void-subtle border border-void-border font-mono text-[11px] text-slate-400"
+                    className="px-2.5 py-0.5 rounded bg-void-subtle border border-void-border font-mono text-[11px] text-ink-muted"
                   >
                     #{tag}
                   </span>
@@ -72,10 +82,10 @@ export default function BlogsPage() {
               </div>
             </div>
 
-            <div className="pt-4 border-t border-void-border/70 flex items-center justify-between font-mono text-xs">
+            <div className="pt-4 border-t border-void-border flex items-center justify-between font-mono text-xs">
               <Link
                 href={`/portfolio/${post.author.username}`}
-                className="text-slate-300 hover:text-white"
+                className="text-slate-700 dark:text-slate-300 hover:text-ink"
               >
                 By {post.author.name}
               </Link>

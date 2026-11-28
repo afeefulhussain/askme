@@ -1,6 +1,7 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
+  darkMode: "class",
   content: [
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
@@ -10,30 +11,34 @@ const config: Config = {
     extend: {
       colors: {
         void: {
-          DEFAULT: "#0A0D14",
-          50: "#1A2234",
-          100: "#151B2A",
-          200: "#101622",
-          300: "#0D111A",
-          400: "#0A0D14", // Terminal Void
-          500: "#07090E",
-          card: "#0D121D",
-          border: "#1E2738",
-          subtle: "#161E2E",
+          DEFAULT: "var(--axon-bg)",
+          50: "var(--axon-hover)",
+          100: "var(--axon-subtle)",
+          200: "var(--axon-card)",
+          300: "var(--axon-card)",
+          400: "var(--axon-input)",
+          500: "var(--axon-bg-alt)",
+          card: "var(--axon-card)",
+          border: "var(--axon-border)",
+          subtle: "var(--axon-subtle)",
         },
         cyan: {
-          axon: "#00F0FF", // Axon Cyan
-          glow: "rgba(0, 240, 255, 0.15)",
+          axon: "var(--axon-accent)",
+          glow: "var(--axon-accent-glow)",
         },
         circuit: {
-          green: "#10B981", // Circuit Green
-          glow: "rgba(16, 185, 129, 0.15)",
+          green: "var(--axon-green)",
+          glow: "var(--axon-green-glow)",
+        },
+        ink: {
+          DEFAULT: "var(--axon-fg)",
+          muted: "var(--axon-fg-muted)",
         },
       },
       fontFamily: {
         serif: [
-          "var(--font-serif)",
           '"Times New Roman"',
+          "var(--font-serif)",
           "Georgia",
           "serif",
         ],
@@ -54,7 +59,7 @@ const config: Config = {
       },
       backgroundImage: {
         "grid-pattern":
-          "linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px)",
+          "linear-gradient(to right, var(--axon-grid-line) 1px, transparent 1px), linear-gradient(to bottom, var(--axon-grid-line) 1px, transparent 1px)",
       },
       backgroundSize: {
         "grid-pattern": "36px 36px",

@@ -2,38 +2,56 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 export function isSupabaseConfigured(): boolean {
   return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-      process.env.SUPABASE_SERVICE_ROLE_KEY
+    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() &&
+      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
   );
 }
 
 /**
- * Explicit SQL column projections to prevent unfiltered `SELECT *` queries.
+ * Explicit SQL column projections across all 14+ tables (zero `SELECT *`).
  */
 export const DB_PROJECTIONS = {
-  USER_PUBLIC:
-    "id,name,email,username,role,designation,category,wing_id,wing_name,university_chapter,roll_number,department,axon_member_id,github_username,avatar_url",
-  USER_INTERNAL:
-    "id,name,email,username,role,designation,category,wing_id,wing_name,supervised_wings,reports_to,university_chapter,roll_number,department,axon_member_id,github_username,avatar_url",
+  USER_WITH_AUTH:
+    "id,name,email,username,password_hash,role,status,designation,category,wing_id,wing_name,supervised_wings,reports_to,portal_responsibilities,university_chapter,roll_number,department,location,axon_member_id,github_username,avatar_url",
+  USER_SAFE:
+    "id,name,email,username,role,status,designation,category,wing_id,wing_name,supervised_wings,reports_to,portal_responsibilities,university_chapter,roll_number,department,location,axon_member_id,github_username,avatar_url",
+  MEMBER_PROFILE:
+    "user_id,headline,bio,skills,experience,education,social_links,resume_url,theme_preference,graduation_year,internship_available,is_public,portfolio_views",
+  WING:
+    "id,slug,name,directorate,code,lead,lead_username,co_lead,co_lead_username,reports_to,reports_to_username,role_summary,tagline,mandate,focus,tools,status,initiatives_count",
+  WING_ASSIGNMENT: "id,wing_id,user_id,username,role_title,assigned_at",
   CERTIFICATE:
-    "id,cert_code,recipient_name,member_id,event_or_role,issuer_authority,certificate_type,audit_hash,issue_date,status",
+    "cert_code,recipient_name,member_id,event_or_role,issuer_authority,certificate_type,audit_hash,issue_date,status",
   PROJECT:
-    "id,title,slug,description,architecture,github_repo_url,live_demo_url,cover_image,tech_stack,github_stars,github_forks,wing_id,approval_status",
+    "id,slug,user_id,author,title,summary,architecture,tech_stack,github_repo_url,live_demo_url,cover_image,github_stars,github_forks,primary_language,last_synced_at,wing_id,approval_status",
+  BLOG:
+    "id,slug,author_id,author,wing_id,title,summary,content_mdx,tags,read_time,published_at,status",
   EVENT:
-    "id,slug,title,category,event_date,event_time,location,is_virtual,wing_id,capacity,attendee_count,submitted_by,poster_image,external_registration_url,speaker_name,speaker_title,speaker_org,description,curriculum,schedule,status",
+    "id,slug,title,category,event_date,event_time,location,is_virtual,wing_id,capacity,attendee_count,submitted_by,poster_image,external_registration_url,schedule,speaker,description,curriculum,registration_url,status",
+  EVENT_RSVP:
+    "id,event_slug,event_title,name,email,university,member_id,created_at",
   APPLICATION:
-    "id,name,email,roll_number,department,university,role_type,preferred_wing,github_username,avatar_url,statement,status,assigned_role,generated_member_id,submitted_at,reviewed_at",
+    "id,name,email,roll_number,department,university,role_type,preferred_wing,github_username,linkedin,avatar_url,skills_input,statement,status,assigned_role,generated_member_id,generated_username,submitted_at,reviewed_at",
+  ENDORSEMENT:
+    "id,recipient_username,director_name,director_role,wing_id,badge_title,note,awarded_at",
+  TASK: "id,wing_id,title,owner_name,owner_role,status,due_date",
+  FINANCE: "id,title,wing_id,category,amount_pkr,status,record_date",
+  AUDIT_LOG: "id,actor_name,actor_role,action,target,timestamp",
+  INQUIRY: "id,name,organization,email,subject,message,created_at",
+  OTP_CHALLENGE: "email,code_hash,expires_at,attempts",
+  BACKGROUND_JOB:
+    "id,job_type,status,summary,processed_count,total_count,last_error,created_at,completed_at",
 } as const;
 
 let cachedAdminClient: SupabaseClient | null = null;
 let cachedAnonClient: SupabaseClient | null = null;
 
 /**
- * Reuses pooled HTTP/Supavisor connections across serverless invocations.
+ * Reuses pooled HTTP / PostgREST connections across serverless/Worker invocations.
  */
 export function getSupabaseAdmin(): SupabaseClient | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!url || !serviceKey) return null;
 
   if (!cachedAdminClient) {
@@ -41,7 +59,7 @@ export function getSupabaseAdmin(): SupabaseClient | null {
       auth: { persistSession: false, autoRefreshToken: false },
       db: { schema: "public" },
       global: {
-        headers: { "x-application-name": "axon-askme-portal" },
+        headers: { "x-application-name": "axon-askme-cloudflare" },
       },
     });
   }
@@ -49,8 +67,8 @@ export function getSupabaseAdmin(): SupabaseClient | null {
 }
 
 export function getSupabaseAnon(): SupabaseClient | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
   if (!url || !anonKey) return null;
 
   if (!cachedAnonClient) {

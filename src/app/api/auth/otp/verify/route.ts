@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { handleApiError, rateLimitedResponse } from "@/lib/apiResponse";
 import {
   SESSION_COOKIE_OPTIONS,
   sanitizeSessionMember,
@@ -12,6 +13,7 @@ import {
   getOtpChallenge,
   incrementOtpAttempts,
 } from "@/lib/db";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 import type { SessionUser } from "@/lib/types";
 import { otpVerifySchema } from "@/lib/validation";
 
@@ -19,6 +21,12 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req.headers);
+    const rate = await checkRateLimit(`auth:otp:verify:${ip}`, 15, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      return rateLimitedResponse(rate);
+    }
+
     const raw = await req.json();
     const parsed = otpVerifySchema.safeParse(raw);
     if (!parsed.success) {
@@ -33,10 +41,10 @@ export async function POST(req: NextRequest) {
     }
 
     const cleanEmail = parsed.data.email.toLowerCase();
-    const challenge = getOtpChallenge(cleanEmail);
+    const challenge = await getOtpChallenge(cleanEmail);
 
     if (!challenge || challenge.expiresAt < Date.now()) {
-      clearOtpChallenge(cleanEmail);
+      await clearOtpChallenge(cleanEmail);
       return NextResponse.json(
         {
           error:
@@ -47,7 +55,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (challenge.attempts >= 5) {
-      clearOtpChallenge(cleanEmail);
+      await clearOtpChallenge(cleanEmail);
       return NextResponse.json(
         {
           error:
@@ -58,15 +66,15 @@ export async function POST(req: NextRequest) {
     }
 
     if (!verifyOtpHash(cleanEmail, parsed.data.code, challenge.codeHash)) {
-      incrementOtpAttempts(cleanEmail);
+      await incrementOtpAttempts(cleanEmail);
       return NextResponse.json(
         { error: "Invalid 6-digit verification code." },
         { status: 401 }
       );
     }
 
-    clearOtpChallenge(cleanEmail);
-    const member = findMemberByEmail(cleanEmail);
+    await clearOtpChallenge(cleanEmail);
+    const member = await findMemberByEmail(cleanEmail);
     if (!member) {
       return NextResponse.json(
         { error: "Member account no longer exists." },
@@ -87,7 +95,7 @@ export async function POST(req: NextRequest) {
     };
 
     const token = signSession(sessionUser);
-    appendAuditLog(
+    await appendAuditLog(
       member.name,
       member.rbacRole,
       "OTP_PORTAL_SIGNIN",
@@ -98,6 +106,7 @@ export async function POST(req: NextRequest) {
       user: sessionUser,
       member: sanitizeSessionMember(member),
     });
+
     res.cookies.set(SESSION_COOKIE_OPTIONS.name, token, {
       httpOnly: SESSION_COOKIE_OPTIONS.httpOnly,
       secure: SESSION_COOKIE_OPTIONS.secure,
@@ -105,11 +114,9 @@ export async function POST(req: NextRequest) {
       path: SESSION_COOKIE_OPTIONS.path,
       maxAge: SESSION_COOKIE_OPTIONS.maxAge,
     });
+
     return res;
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid OTP verification request." },
-      { status: 400 }
-    );
+  } catch (err) {
+    return handleApiError(err, "Failed to verify OTP code.");
   }
 }

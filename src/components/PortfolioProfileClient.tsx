@@ -8,16 +8,19 @@ import {
   Check,
   Copy,
   FileText,
-  Github,
   Globe,
-  Instagram,
-  Linkedin,
   Mail,
   MapPin,
   ShieldCheck,
-  Twitter,
   X,
 } from "lucide-react";
+import {
+  GitHubIcon,
+  InstagramIcon,
+  LinkedInIcon,
+  XBrandIcon,
+} from "@/components/BrandIcons";
+import ThemeToggle from "@/components/ThemeToggle";
 import type {
   MemberPortfolioProfile,
   MemberPortfolioProject,
@@ -81,7 +84,6 @@ export default function PortfolioProfileClient({
     }
   }, [selectedProject]);
 
-  // Safari < 26.2 fallback for backdrop click light-dismiss + native close sync
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -151,14 +153,14 @@ export default function PortfolioProfileClient({
       ? {
           label: "GitHub",
           href: profile.socials.github,
-          icon: Github,
+          icon: GitHubIcon,
         }
       : null,
     profile.socials.linkedin
       ? {
           label: "LinkedIn",
           href: profile.socials.linkedin,
-          icon: Linkedin,
+          icon: LinkedInIcon,
         }
       : null,
     profile.socials.x
@@ -167,7 +169,7 @@ export default function PortfolioProfileClient({
           href: profile.socials.x.startsWith("http")
             ? profile.socials.x
             : `https://x.com/${profile.socials.x.replace(/^@/, "")}`,
-          icon: Twitter,
+          icon: XBrandIcon,
         }
       : null,
     profile.socials.instagram
@@ -176,7 +178,7 @@ export default function PortfolioProfileClient({
           href: profile.socials.instagram.startsWith("http")
             ? profile.socials.instagram
             : `https://instagram.com/${profile.socials.instagram.replace(/^@/, "")}`,
-          icon: Instagram,
+          icon: InstagramIcon,
         }
       : null,
     profile.socials.website
@@ -193,28 +195,27 @@ export default function PortfolioProfileClient({
   }>;
 
   return (
-    <div className="min-h-screen bg-[#FAF9F6] text-[#0F172A] font-sans selection:bg-[#0F172A] selection:text-[#FAF9F6]">
-      {/* Accessible status announcer for Copy Email button */}
+    <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0A0D14] text-[#0F172A] dark:text-[#F8FAFC] font-sans selection:bg-[#0F172A] selection:text-[#FAF9F6] dark:selection:bg-cyan-axon dark:selection:text-[#07090E]">
       <span role="status" className="sr-only">
         {liveStatusMsg}
       </span>
 
       {/* SECTION 1: Minimal Top Nav Bar */}
-      <header className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-[#FAF9F6]/90 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#E5E7EB] dark:border-[#1E2738] bg-[#FAF9F6]/90 dark:bg-[#0A0D14]/90 backdrop-blur-md">
         <div className="max-w-5xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <Link
               href="/talent"
-              className="inline-flex items-center justify-center w-8 h-8 rounded-full border border-[#D1D5DB] bg-white text-xs font-mono font-semibold text-[#0F172A] hover:border-[#0F172A] transition-colors shrink-0"
+              className="inline-flex items-center justify-center w-8 h-8 rounded-full border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0D121D] text-xs font-mono font-semibold text-[#0F172A] dark:text-[#F8FAFC] hover:border-[#0F172A] dark:hover:border-cyan-axon transition-colors shrink-0"
               title="Back to AXON Verified Talent Directory"
             >
               {profile.initials}
             </Link>
-            <span className="font-medium text-sm text-[#0F172A] truncate">
+            <span className="font-medium text-sm text-[#0F172A] dark:text-[#F8FAFC] truncate">
               {profile.fullName}
             </span>
             {isDemo && (
-              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full border border-[#D1D5DB] bg-white font-mono text-[10px] text-[#475569]">
+              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full border border-[#D1D5DB] dark:border-[#1E2738] bg-white dark:bg-[#0D121D] font-mono text-[10px] text-[#475569] dark:text-slate-400">
                 Demo Profile
               </span>
             )}
@@ -222,42 +223,43 @@ export default function PortfolioProfileClient({
 
           <nav
             aria-label="Portfolio sections"
-            className="hidden md:flex items-center gap-6 text-sm text-[#475569]"
+            className="hidden md:flex items-center gap-6 text-sm text-[#475569] dark:text-slate-400"
           >
             {hasWork && (
               <a
                 href="#work"
-                className="hover:text-[#0F172A] transition-colors"
+                className="hover:text-[#0F172A] dark:hover:text-white transition-colors"
               >
                 Work
               </a>
             )}
             <a
               href="#about"
-              className="hover:text-[#0F172A] transition-colors"
+              className="hover:text-[#0F172A] dark:hover:text-white transition-colors"
             >
               About
             </a>
             {hasExperience && (
               <a
                 href="#experience"
-                className="hover:text-[#0F172A] transition-colors"
+                className="hover:text-[#0F172A] dark:hover:text-white transition-colors"
               >
                 Experience
               </a>
             )}
             <a
               href="#contact"
-              className="hover:text-[#0F172A] transition-colors"
+              className="hover:text-[#0F172A] dark:hover:text-white transition-colors"
             >
               Contact
             </a>
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <ThemeToggle compact />
             <a
               href="#contact"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0F172A] text-white text-xs font-medium hover:bg-[#1E293B] transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0F172A] dark:bg-white text-white dark:text-[#0A0D14] text-xs font-medium hover:opacity-90 transition-opacity"
             >
               Get in touch
             </a>
@@ -269,7 +271,7 @@ export default function PortfolioProfileClient({
         {/* SECTION 2: Editorial Hero */}
         <section className="space-y-8">
           <div className="flex flex-col sm:flex-row sm:items-center gap-5">
-            <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-full overflow-hidden border border-[#E5E7EB] bg-white flex items-center justify-center shrink-0">
+            <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-full overflow-hidden border border-[#E5E7EB] dark:border-[#1E2738] bg-white dark:bg-[#0D121D] flex items-center justify-center shrink-0">
               {profile.avatarUrl && !avatarFailed ? (
                 <Image
                   src={profile.avatarUrl}
@@ -281,42 +283,40 @@ export default function PortfolioProfileClient({
                   onError={() => setAvatarFailed(true)}
                 />
               ) : (
-                <span className="font-editorial-serif text-2xl font-semibold text-[#0F172A]">
+                <span className="font-serif text-2xl font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
                   {profile.initials}
                 </span>
               )}
             </div>
 
             <div className="space-y-2.5">
-              <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1 rounded-full bg-white border border-[#E5E7EB] text-xs text-[#475569]">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+              <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1 rounded-full bg-white dark:bg-[#0D121D] border border-[#E5E7EB] dark:border-[#1E2738] text-xs text-[#475569] dark:text-slate-300">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
                 <span>{profile.statusBadge}</span>
                 {profile.memberId && (
-                  <span className="font-mono text-[11px] text-[#64748B] border-l border-[#E5E7EB] pl-2">
+                  <span className="font-mono text-[11px] text-[#64748B] dark:text-slate-400 border-l border-[#E5E7EB] dark:border-[#1E2738] pl-2">
                     {profile.memberId}
                   </span>
                 )}
               </div>
 
               {profile.location && (
-                <p className="flex items-center gap-1.5 text-xs text-[#64748B]">
+                <p className="flex items-center gap-1.5 text-xs text-[#64748B] dark:text-slate-400">
                   <MapPin className="w-3.5 h-3.5" />
                   <span>{profile.location}</span>
-                  {profile.department && (
-                    <span>· {profile.department}</span>
-                  )}
+                  {profile.department && <span>· {profile.department}</span>}
                 </p>
               )}
             </div>
           </div>
 
           <div className="max-w-3xl space-y-5">
-            <h1 className="text-3xl sm:text-5xl font-semibold tracking-tight text-[#0F172A] leading-[1.12]">
+            <h1 className="text-3xl sm:text-5xl font-semibold tracking-tight text-[#0F172A] dark:text-[#F8FAFC] leading-[1.12]">
               {profile.headline}
             </h1>
-            <p className="text-base sm:text-lg text-[#475569] leading-relaxed max-w-2xl">
+            <p className="text-base sm:text-lg text-[#475569] dark:text-slate-300 leading-relaxed max-w-2xl">
               {profile.bio}{" "}
-              <span className="font-editorial-serif italic text-[#0F172A]">
+              <span className="font-serif italic text-[#0F172A] dark:text-white">
                 Verified under AXON Institutional Governance.
               </span>
             </p>
@@ -326,7 +326,7 @@ export default function PortfolioProfileClient({
             {hasWork ? (
               <a
                 href="#work"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0F172A] text-white text-sm font-medium hover:bg-[#1E293B] transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0F172A] dark:bg-white text-white dark:text-[#0A0D14] text-sm font-medium hover:opacity-90 transition-opacity"
               >
                 View Selected Work
                 <ArrowUpRight className="w-4 h-4" />
@@ -334,7 +334,7 @@ export default function PortfolioProfileClient({
             ) : (
               <a
                 href={`mailto:${profile.email}`}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0F172A] text-white text-sm font-medium hover:bg-[#1E293B] transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0F172A] dark:bg-white text-white dark:text-[#0A0D14] text-sm font-medium hover:opacity-90 transition-opacity"
               >
                 <Mail className="w-4 h-4" />
                 Email {profile.fullName.split(" ")[0]}
@@ -344,16 +344,16 @@ export default function PortfolioProfileClient({
             <button
               type="button"
               onClick={handleCopyEmail}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white border border-[#D1D5DB] text-sm font-medium text-[#0F172A] hover:border-[#0F172A] transition-colors"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white dark:bg-[#0D121D] border border-[#D1D5DB] dark:border-[#334155] text-sm font-medium text-[#0F172A] dark:text-[#F8FAFC] hover:border-[#0F172A] dark:hover:border-cyan-axon transition-colors"
             >
               {copiedEmail ? (
                 <>
-                  <Check className="w-4 h-4 text-emerald-600" />
+                  <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   <span>Email Copied</span>
                 </>
               ) : (
                 <>
-                  <Copy className="w-4 h-4 text-[#64748B]" />
+                  <Copy className="w-4 h-4 text-[#64748B] dark:text-slate-400" />
                   <span>Copy Email</span>
                 </>
               )}
@@ -364,7 +364,7 @@ export default function PortfolioProfileClient({
                 href={profile.resumeUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white border border-[#E5E7EB] text-sm text-[#475569] hover:text-[#0F172A] hover:border-[#D1D5DB] transition-colors"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white dark:bg-[#0D121D] border border-[#E5E7EB] dark:border-[#1E2738] text-sm text-[#475569] dark:text-slate-300 hover:text-[#0F172A] dark:hover:text-white transition-colors"
               >
                 <FileText className="w-4 h-4" />
                 Resume PDF
@@ -376,16 +376,16 @@ export default function PortfolioProfileClient({
         {/* SECTION 3: Selected Work / Projects Showcase */}
         {hasWork && (
           <section id="work" className="scroll-mt-24 space-y-6">
-            <div className="flex items-end justify-between border-b border-[#E5E7EB] pb-4">
+            <div className="flex items-end justify-between border-b border-[#E5E7EB] dark:border-[#1E2738] pb-4">
               <div>
-                <p className="font-mono text-[11px] uppercase tracking-widest text-[#64748B]">
+                <p className="font-mono text-[11px] uppercase tracking-widest text-[#64748B] dark:text-slate-400">
                   01 / Selected Work
                 </p>
-                <h2 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-[#0F172A]">
-                  Systems & Engineering Artifacts
+                <h2 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
+                  Systems &amp; Engineering Artifacts
                 </h2>
               </div>
-              <span className="text-xs font-mono text-[#64748B]">
+              <span className="text-xs font-mono text-[#64748B] dark:text-slate-400">
                 {profile.projects.length}{" "}
                 {profile.projects.length === 1 ? "case study" : "case studies"}
               </span>
@@ -395,13 +395,13 @@ export default function PortfolioProfileClient({
               {profile.projects.map((project) => (
                 <article
                   key={project.id}
-                  className="group rounded-2xl border border-[#E5E7EB] bg-white overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-[#CBD5E1] hover:shadow-sm flex flex-col"
+                  className="group rounded-2xl border border-[#E5E7EB] dark:border-[#1E2738] bg-white dark:bg-[#0D121D] overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-[#CBD5E1] dark:hover:border-[#334155] flex flex-col"
                 >
                   {project.thumbnailUrl && (
                     <button
                       type="button"
                       onClick={() => setSelectedProject(project)}
-                      className="relative w-full aspect-[16/10] bg-[#F1F5F9] overflow-hidden border-b border-[#E5E7EB] text-left block focus:outline-none"
+                      className="relative w-full aspect-[16/10] bg-[#F1F5F9] dark:bg-[#141B29] overflow-hidden border-b border-[#E5E7EB] dark:border-[#1E2738] text-left block focus:outline-none"
                       aria-label={`Inspect project details for ${project.title}`}
                     >
                       <Image
@@ -417,12 +417,12 @@ export default function PortfolioProfileClient({
 
                   <div className="p-6 flex-1 flex flex-col justify-between space-y-5">
                     <div className="space-y-2.5">
-                      <div className="flex items-center justify-between text-xs text-[#64748B]">
+                      <div className="flex items-center justify-between text-xs text-[#64748B] dark:text-slate-400">
                         <span>{project.category}</span>
                         <span className="font-mono">{project.year}</span>
                       </div>
 
-                      <h3 className="text-lg font-semibold tracking-tight text-[#0F172A]">
+                      <h3 className="text-lg font-semibold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
                         <button
                           type="button"
                           onClick={() => setSelectedProject(project)}
@@ -432,7 +432,7 @@ export default function PortfolioProfileClient({
                         </button>
                       </h3>
 
-                      <p className="text-sm text-[#475569] leading-relaxed line-clamp-2">
+                      <p className="text-sm text-[#475569] dark:text-slate-300 leading-relaxed line-clamp-2">
                         {project.summary}
                       </p>
                     </div>
@@ -443,7 +443,7 @@ export default function PortfolioProfileClient({
                           {project.tags.slice(0, 5).map((tag) => (
                             <span
                               key={tag}
-                              className="px-2.5 py-0.5 rounded-full bg-[#FAF9F6] border border-[#E5E7EB] text-[11px] font-medium text-[#475569]"
+                              className="px-2.5 py-0.5 rounded-full bg-[#FAF9F6] dark:bg-[#141B29] border border-[#E5E7EB] dark:border-[#1E2738] text-[11px] font-medium text-[#475569] dark:text-slate-300"
                             >
                               {tag}
                             </span>
@@ -451,23 +451,23 @@ export default function PortfolioProfileClient({
                         </div>
                       )}
 
-                      <div className="flex items-center justify-between pt-3 border-t border-[#F1F5F9] text-xs font-medium">
+                      <div className="flex items-center justify-between pt-3 border-t border-[#F1F5F9] dark:border-[#1E2738] text-xs font-medium">
                         <button
                           type="button"
                           onClick={() => setSelectedProject(project)}
-                          className="inline-flex items-center gap-1 text-[#0F172A] hover:text-[#475569]"
+                          className="inline-flex items-center gap-1 text-[#0F172A] dark:text-[#F8FAFC] hover:opacity-75"
                         >
                           Read details
                           <ArrowUpRight className="w-3.5 h-3.5" />
                         </button>
 
-                        <div className="flex items-center gap-4 text-[#475569]">
+                        <div className="flex items-center gap-4 text-[#475569] dark:text-slate-400">
                           {project.liveUrl && (
                             <a
                               href={project.liveUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="hover:text-[#0F172A]"
+                              className="hover:text-[#0F172A] dark:hover:text-white"
                             >
                               Live ↗
                             </a>
@@ -477,7 +477,7 @@ export default function PortfolioProfileClient({
                               href={project.repoUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="hover:text-[#0F172A]"
+                              className="hover:text-[#0F172A] dark:hover:text-white"
                             >
                               Source ↗
                             </a>
@@ -495,12 +495,12 @@ export default function PortfolioProfileClient({
         {/* SECTION 4: Capabilities / Skills */}
         {hasSkills && (
           <section id="about" className="scroll-mt-24 space-y-6">
-            <div className="border-b border-[#E5E7EB] pb-4">
-              <p className="font-mono text-[11px] uppercase tracking-widest text-[#64748B]">
+            <div className="border-b border-[#E5E7EB] dark:border-[#1E2738] pb-4">
+              <p className="font-mono text-[11px] uppercase tracking-widest text-[#64748B] dark:text-slate-400">
                 02 / Capabilities
               </p>
-              <h2 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-[#0F172A]">
-                Technical Disciplines & Tooling
+              <h2 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
+                Technical Disciplines &amp; Tooling
               </h2>
             </div>
 
@@ -508,16 +508,16 @@ export default function PortfolioProfileClient({
               {profile.skills.map((group) => (
                 <div
                   key={group.group}
-                  className="p-5 rounded-2xl border border-[#E5E7EB] bg-white space-y-3"
+                  className="p-5 rounded-2xl border border-[#E5E7EB] dark:border-[#1E2738] bg-white dark:bg-[#0D121D] space-y-3"
                 >
-                  <h3 className="text-xs font-mono uppercase tracking-wider text-[#64748B]">
+                  <h3 className="text-xs font-mono uppercase tracking-wider text-[#64748B] dark:text-slate-400">
                     {group.group}
                   </h3>
                   <div className="flex flex-wrap gap-1.5">
                     {group.items.map((item) => (
                       <span
                         key={item}
-                        className="px-2.5 py-1 rounded-md bg-[#FAF9F6] border border-[#E5E7EB] text-xs text-[#0F172A]"
+                        className="px-2.5 py-1 rounded-md bg-[#FAF9F6] dark:bg-[#141B29] border border-[#E5E7EB] dark:border-[#1E2738] text-xs text-[#0F172A] dark:text-[#F8FAFC]"
                       >
                         {item}
                       </span>
@@ -532,32 +532,34 @@ export default function PortfolioProfileClient({
         {/* SECTION 5: About & Experience Timeline */}
         {hasExperience && (
           <section id="experience" className="scroll-mt-24 space-y-6">
-            <div className="border-b border-[#E5E7EB] pb-4">
-              <p className="font-mono text-[11px] uppercase tracking-widest text-[#64748B]">
-                03 / Experience & Provenance
+            <div className="border-b border-[#E5E7EB] dark:border-[#1E2738] pb-4">
+              <p className="font-mono text-[11px] uppercase tracking-widest text-[#64748B] dark:text-slate-400">
+                03 / Experience &amp; Provenance
               </p>
-              <h2 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-[#0F172A]">
+              <h2 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
                 Roles,{" "}
-                <span className="font-editorial-serif italic font-normal">
+                <span className="font-serif italic font-normal">
                   Endorsements
                 </span>{" "}
-                & Background
+                &amp; Background
               </h2>
             </div>
 
-            <div className="divide-y divide-[#E5E7EB] rounded-2xl border border-[#E5E7EB] bg-white">
+            <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E2738] rounded-2xl border border-[#E5E7EB] dark:border-[#1E2738] bg-white dark:bg-[#0D121D]">
               {profile.experience.map((item, idx) => (
                 <div
                   key={`${item.role}-${idx}`}
                   className="p-6 flex flex-col sm:flex-row sm:items-start justify-between gap-4"
                 >
                   <div className="space-y-1.5 max-w-2xl">
-                    <h3 className="text-base font-semibold text-[#0F172A]">
+                    <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
                       {item.role}
                     </h3>
-                    <p className="text-sm text-[#475569]">{item.organization}</p>
+                    <p className="text-sm text-[#475569] dark:text-slate-400">
+                      {item.organization}
+                    </p>
                     {item.highlights.length > 0 && (
-                      <ul className="pt-2 space-y-1 text-sm text-[#475569]">
+                      <ul className="pt-2 space-y-1 text-sm text-[#475569] dark:text-slate-300">
                         {item.highlights.map((hl, hIdx) => (
                           <li key={hIdx} className="leading-relaxed">
                             — {hl}
@@ -566,7 +568,7 @@ export default function PortfolioProfileClient({
                       </ul>
                     )}
                   </div>
-                  <span className="font-mono text-xs text-[#64748B] shrink-0">
+                  <span className="font-mono text-xs text-[#64748B] dark:text-slate-400 shrink-0">
                     {item.period}
                   </span>
                 </div>
@@ -577,21 +579,23 @@ export default function PortfolioProfileClient({
 
         {/* SECTION 6: Contact CTA Card & Minimal Footer */}
         <section id="contact" className="scroll-mt-24 space-y-10">
-          <div className="p-8 sm:p-10 rounded-2xl border border-[#E5E7EB] bg-white flex flex-col md:flex-row md:items-center justify-between gap-8">
+          <div className="p-8 sm:p-10 rounded-2xl border border-[#E5E7EB] dark:border-[#1E2738] bg-white dark:bg-[#0D121D] flex flex-col md:flex-row md:items-center justify-between gap-8">
             <div className="space-y-3 max-w-xl">
-              <p className="font-mono text-[11px] uppercase tracking-widest text-[#64748B]">
+              <p className="font-mono text-[11px] uppercase tracking-widest text-[#64748B] dark:text-slate-400">
                 04 / Direct Contact
               </p>
-              <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#0F172A]">
+              <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
                 Open to technical{" "}
-                <span className="font-editorial-serif italic font-normal">
+                <span className="font-serif italic font-normal">
                   collaboration
                 </span>{" "}
                 and engineering roles.
               </h2>
-              <p className="text-sm text-[#475569]">
+              <p className="text-sm text-[#475569] dark:text-slate-300">
                 Reach out directly via{" "}
-                <span className="font-mono text-[#0F172A]">{profile.email}</span>
+                <span className="font-mono text-[#0F172A] dark:text-white">
+                  {profile.email}
+                </span>
                 {profile.chapter ? ` · ${profile.chapter}` : ""}.
               </p>
             </div>
@@ -600,7 +604,7 @@ export default function PortfolioProfileClient({
               <div className="flex flex-wrap items-center gap-2.5">
                 <a
                   href={`mailto:${profile.email}`}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#0F172A] text-white text-sm font-medium hover:bg-[#1E293B] transition-colors"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#0F172A] dark:bg-white text-white dark:text-[#0A0D14] text-sm font-medium hover:opacity-90 transition-opacity"
                 >
                   <Mail className="w-4 h-4" />
                   Send Email
@@ -608,16 +612,16 @@ export default function PortfolioProfileClient({
                 <button
                   type="button"
                   onClick={handleCopyEmail}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-[#FAF9F6] border border-[#D1D5DB] text-sm font-medium text-[#0F172A] hover:border-[#0F172A] transition-colors"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-[#FAF9F6] dark:bg-[#141B29] border border-[#D1D5DB] dark:border-[#334155] text-sm font-medium text-[#0F172A] dark:text-[#F8FAFC] hover:border-[#0F172A] dark:hover:border-cyan-axon transition-colors"
                 >
                   {copiedEmail ? (
                     <>
-                      <Check className="w-4 h-4 text-emerald-600" />
+                      <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                       <span>Copied</span>
                     </>
                   ) : (
                     <>
-                      <Copy className="w-4 h-4 text-[#64748B]" />
+                      <Copy className="w-4 h-4 text-[#64748B] dark:text-slate-400" />
                       <span>Copy Address</span>
                     </>
                   )}
@@ -635,7 +639,7 @@ export default function PortfolioProfileClient({
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label={social.label}
-                        className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-[#E5E7EB] bg-[#FAF9F6] text-[#475569] hover:text-[#0F172A] hover:border-[#CBD5E1] transition-colors"
+                        className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-[#E5E7EB] dark:border-[#1E2738] bg-[#FAF9F6] dark:bg-[#141B29] text-[#475569] dark:text-slate-300 hover:text-[#0F172A] dark:hover:text-white transition-colors"
                       >
                         <Icon className="w-4 h-4" />
                       </a>
@@ -646,21 +650,30 @@ export default function PortfolioProfileClient({
             </div>
           </div>
 
-          <footer className="border-t border-[#E5E7EB] pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#64748B]">
+          <footer className="border-t border-[#E5E7EB] dark:border-[#1E2738] pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#64748B] dark:text-slate-400">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#0F172A]" />
+              <ShieldCheck className="w-4 h-4 text-[#0F172A] dark:text-cyan-axon" />
               <span>
                 {profile.fullName} · Verified AXON Network Portfolio (askme.pk)
               </span>
             </div>
             <div className="flex items-center gap-5">
-              <Link href="/talent" className="hover:text-[#0F172A]">
+              <Link
+                href="/talent"
+                className="hover:text-[#0F172A] dark:hover:text-white"
+              >
                 All Members
               </Link>
-              <Link href="/verify" className="hover:text-[#0F172A]">
+              <Link
+                href="/verify"
+                className="hover:text-[#0F172A] dark:hover:text-white"
+              >
                 Verify Credential
               </Link>
-              <Link href="/" className="hover:text-[#0F172A]">
+              <Link
+                href="/"
+                className="hover:text-[#0F172A] dark:hover:text-white"
+              >
                 AXON Portal
               </Link>
             </div>
@@ -668,23 +681,23 @@ export default function PortfolioProfileClient({
         </section>
       </main>
 
-      {/* Native Accessible HTML <dialog> Modal for Project Detail Drawer/Overlay */}
+      {/* Accessible Project Detail Dialog */}
       <dialog
         ref={dialogRef}
         aria-labelledby="portfolio-project-dialog-title"
         {...({ closedby: "any" } as Record<string, string>)}
-        className="w-full max-w-2xl rounded-2xl border border-[#E5E7EB] bg-white p-0 text-[#0F172A] shadow-2xl m-auto"
+        className="w-full max-w-2xl rounded-2xl border border-[#E5E7EB] dark:border-[#1E2738] bg-white dark:bg-[#0D121D] p-0 text-[#0F172A] dark:text-[#F8FAFC] m-auto"
       >
         {selectedProject && (
-          <div className="divide-y divide-[#E5E7EB]">
+          <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E2738]">
             <div className="px-6 py-5 flex items-start justify-between gap-4">
               <div className="space-y-1">
-                <div className="text-xs font-mono text-[#64748B]">
+                <div className="text-xs font-mono text-[#64748B] dark:text-slate-400">
                   {selectedProject.category} · {selectedProject.year}
                 </div>
                 <h2
                   id="portfolio-project-dialog-title"
-                  className="text-xl font-semibold tracking-tight text-[#0F172A]"
+                  className="text-xl font-semibold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]"
                 >
                   {selectedProject.title}
                 </h2>
@@ -694,7 +707,7 @@ export default function PortfolioProfileClient({
                 type="button"
                 onClick={() => dialogRef.current?.close()}
                 aria-label="Close project details"
-                className="w-8 h-8 rounded-full border border-[#E5E7EB] flex items-center justify-center text-[#475569] hover:text-[#0F172A] hover:border-[#CBD5E1] shrink-0"
+                className="w-8 h-8 rounded-full border border-[#E5E7EB] dark:border-[#1E2738] flex items-center justify-center text-[#475569] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -702,7 +715,7 @@ export default function PortfolioProfileClient({
 
             <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
               {selectedProject.thumbnailUrl && (
-                <div className="relative w-full aspect-[16/10] rounded-xl overflow-hidden border border-[#E5E7EB] bg-[#F1F5F9]">
+                <div className="relative w-full aspect-[16/10] rounded-xl overflow-hidden border border-[#E5E7EB] dark:border-[#1E2738] bg-[#F1F5F9] dark:bg-[#141B29]">
                   <Image
                     src={selectedProject.thumbnailUrl}
                     alt={`${selectedProject.title} showcase`}
@@ -714,18 +727,18 @@ export default function PortfolioProfileClient({
               )}
 
               <div className="space-y-3">
-                <h3 className="text-xs font-mono uppercase tracking-wider text-[#64748B]">
-                  Overview & Architecture
+                <h3 className="text-xs font-mono uppercase tracking-wider text-[#64748B] dark:text-slate-400">
+                  Overview &amp; Architecture
                 </h3>
-                <p className="text-sm text-[#334155] leading-relaxed">
+                <p className="text-sm text-[#334155] dark:text-slate-300 leading-relaxed">
                   {selectedProject.description}
                 </p>
               </div>
 
               {selectedProject.role && (
-                <div className="text-xs text-[#475569]">
-                  <span className="font-mono uppercase text-[#64748B]">Role: </span>
-                  <span className="font-medium text-[#0F172A]">
+                <div className="text-xs text-[#475569] dark:text-slate-400">
+                  <span className="font-mono uppercase">Role: </span>
+                  <span className="font-medium text-[#0F172A] dark:text-white">
                     {selectedProject.role}
                   </span>
                 </div>
@@ -734,10 +747,10 @@ export default function PortfolioProfileClient({
               {selectedProject.deliverables &&
                 selectedProject.deliverables.length > 0 && (
                   <div className="space-y-2">
-                    <h3 className="text-xs font-mono uppercase tracking-wider text-[#64748B]">
+                    <h3 className="text-xs font-mono uppercase tracking-wider text-[#64748B] dark:text-slate-400">
                       Key Deliverables
                     </h3>
-                    <ul className="space-y-1.5 text-sm text-[#334155]">
+                    <ul className="space-y-1.5 text-sm text-[#334155] dark:text-slate-300">
                       {selectedProject.deliverables.map((del, dIdx) => (
                         <li key={dIdx}>— {del}</li>
                       ))}
@@ -750,7 +763,7 @@ export default function PortfolioProfileClient({
                   {selectedProject.tags.map((tag) => (
                     <span
                       key={tag}
-                      className="px-2.5 py-0.5 rounded-full bg-[#FAF9F6] border border-[#E5E7EB] text-xs text-[#475569]"
+                      className="px-2.5 py-0.5 rounded-full bg-[#FAF9F6] dark:bg-[#141B29] border border-[#E5E7EB] dark:border-[#1E2738] text-xs text-[#475569] dark:text-slate-300"
                     >
                       {tag}
                     </span>
@@ -759,14 +772,14 @@ export default function PortfolioProfileClient({
               )}
             </div>
 
-            <div className="px-6 py-4 bg-[#FAF9F6] flex flex-wrap items-center justify-between gap-3">
+            <div className="px-6 py-4 bg-[#FAF9F6] dark:bg-[#0A0D14] flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 {selectedProject.liveUrl && (
                   <a
                     href={selectedProject.liveUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#0F172A] text-white text-xs font-medium hover:bg-[#1E293B]"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#0F172A] dark:bg-white text-white dark:text-[#0A0D14] text-xs font-medium hover:opacity-90"
                   >
                     Visit Live Deployment
                     <ArrowUpRight className="w-3.5 h-3.5" />
@@ -777,9 +790,9 @@ export default function PortfolioProfileClient({
                     href={selectedProject.repoUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-[#D1D5DB] text-xs font-medium text-[#0F172A] hover:border-[#0F172A]"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white dark:bg-[#0D121D] border border-[#D1D5DB] dark:border-[#334155] text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]"
                   >
-                    <Github className="w-3.5 h-3.5" />
+                    <GitHubIcon className="w-3.5 h-3.5" />
                     Inspect Repository
                   </a>
                 )}
@@ -788,7 +801,7 @@ export default function PortfolioProfileClient({
               <button
                 type="button"
                 onClick={() => dialogRef.current?.close()}
-                className="text-xs font-medium text-[#475569] hover:text-[#0F172A]"
+                className="text-xs font-medium text-[#475569] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white"
               >
                 Close
               </button>

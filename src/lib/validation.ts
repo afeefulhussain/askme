@@ -221,6 +221,15 @@ export const rsvpSchema = z.object({
   university: z.string().trim().max(120).optional(),
 });
 
+export const eventRsvpSchema = z.object({
+  eventSlug: z.string().trim().min(1, "Event slug is required."),
+  eventTitle: z.string().trim().min(2, "Event title is required.").max(200),
+  name: z.string().trim().min(2, "Full name is required.").max(120),
+  email: z.string().trim().email("Valid email address is required."),
+  university: z.string().trim().max(120).optional(),
+  memberId: z.string().trim().max(40).optional(),
+});
+
 export const contactSchema = z.object({
   name: z.string().trim().min(2, "Name is required.").max(120),
   organization: z.string().trim().max(150).optional().default("Independent"),
@@ -245,6 +254,11 @@ export const taskCreateSchema = z.object({
   ownerName: z.string().trim().min(2).max(100),
   ownerRole: z.string().trim().min(2).max(80),
   dueDate: z.string().trim().min(4).max(40),
+});
+
+export const taskUpdateSchema = z.object({
+  id: z.string().trim().min(1),
+  status: z.enum(["Planned", "In Progress", "Completed"]),
 });
 
 export const financeModerationSchema = z.object({

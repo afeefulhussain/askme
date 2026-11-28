@@ -1,23 +1,20 @@
 import { NextResponse } from "next/server";
-import { readDb } from "@/lib/db";
-import { WINGS } from "@/data/axonData";
+import { getHealthMetrics } from "@/lib/db";
 import { isSupabaseConfigured } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const db = readDb();
+  const metrics = await getHealthMetrics();
   return NextResponse.json({
-    status: "operational",
+    status: isSupabaseConfigured() ? "operational" : "database_unconfigured",
     domain: "https://askme.pk",
-    node: "IMAC-UET-LAHORE-01",
-    directorates: WINGS.length,
-    events: db.events.filter(
-      (e) => e.status !== "Pending Approval" && e.status !== "Rejected"
-    ).length,
-    members: Object.keys(db.members).length,
-    certificates: db.certificates.length,
-    projects: db.projects.length,
+    node: "IMAC-UET-LAHORE-CF-WORKER",
+    directorates: metrics.wingsCount,
+    events: metrics.eventsCount,
+    members: metrics.membersCount,
+    certificates: metrics.certificatesCount,
+    projects: metrics.projectsCount,
     supabaseConfigured: isSupabaseConfigured(),
     resendConfigured: Boolean(process.env.RESEND_API_KEY),
     timestamp: new Date().toISOString(),

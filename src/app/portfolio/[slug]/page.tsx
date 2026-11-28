@@ -1,7 +1,7 @@
 import React from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getMemberByUsername, readDb } from "@/lib/db";
+import { getEndorsements, getMemberByUsername, queryProjects } from "@/lib/db";
 import { sanitizePublicMember } from "@/lib/rbac";
 import {
   DEMO_PORTFOLIO_PROFILE,
@@ -12,15 +12,16 @@ import PortfolioProfileClient from "@/components/PortfolioProfileClient";
 export const dynamic = "force-dynamic";
 
 interface PageProps {
-  params: {
+  params: Promise<{
     slug: string;
-  };
+  }>;
 }
 
 export async function generateMetadata({
   params,
 }: PageProps): Promise<Metadata> {
-  const slug = decodeURIComponent(params.slug).toLowerCase();
+  const { slug: rawSlug } = await params;
+  const slug = decodeURIComponent(rawSlug).toLowerCase();
   if (slug === "demo") {
     return {
       title: `${DEMO_PORTFOLIO_PROFILE.fullName} — Member Portfolio`,
@@ -28,7 +29,7 @@ export async function generateMetadata({
     };
   }
 
-  const member = getMemberByUsername(slug);
+  const member = await getMemberByUsername(slug).catch(() => null);
   if (!member || member.rbacRole === "PENDING_APPLICANT" || !member.isPublic) {
     return { title: "Member Portfolio" };
   }
@@ -40,16 +41,14 @@ export async function generateMetadata({
 }
 
 export default async function DynamicPortfolioPage({ params }: PageProps) {
-  const slug = decodeURIComponent(params.slug).toLowerCase();
+  const { slug: rawSlug } = await params;
+  const slug = decodeURIComponent(rawSlug).toLowerCase();
 
   if (slug === "demo") {
     return <PortfolioProfileClient profile={DEMO_PORTFOLIO_PROFILE} isDemo />;
   }
 
-  const [memberRaw, dbState] = await Promise.all([
-    Promise.resolve(getMemberByUsername(slug)),
-    Promise.resolve(readDb()),
-  ]);
+  const memberRaw = await getMemberByUsername(slug).catch(() => null);
 
   if (
     !memberRaw ||
@@ -59,22 +58,15 @@ export default async function DynamicPortfolioPage({ params }: PageProps) {
     notFound();
   }
 
-  // Strip private governance/auth fields (`passwordHash`, `reportsTo`, `supervisedWings`)
   const safeMember = sanitizePublicMember(memberRaw);
 
-  const [memberProjects, memberEndorsements] = await Promise.all([
-    Promise.resolve(
-      dbState.projects.filter(
-        (p) =>
-          p.author.username === safeMember.username &&
-          p.status === "Verified & Active"
-      )
-    ),
-    Promise.resolve(
-      dbState.endorsements.filter(
-        (e) => e.recipientUsername === safeMember.username
-      )
-    ),
+  const [projectsRes, memberEndorsements] = await Promise.all([
+    queryProjects({
+      includeUnapproved: false,
+      username: safeMember.username,
+      limit: 20,
+    }).catch(() => ({ items: [] })),
+    getEndorsements(safeMember.username).catch(() => []),
   ]);
 
   const profile = toMemberPortfolioProfile(
@@ -86,7 +78,7 @@ export default async function DynamicPortfolioPage({ params }: PageProps) {
       portalResponsibilities: undefined,
       passwordHash: undefined,
     },
-    memberProjects,
+    projectsRes.items,
     memberEndorsements
   );
 

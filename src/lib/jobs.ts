@@ -1,17 +1,17 @@
-import { readDb, writeDb, issueCertificateRecord, appendAuditLog } from "@/lib/db";
+import {
+  appendAuditLog,
+  bulkIssueCertificates,
+  listBackgroundJobsFromDb,
+} from "@/lib/db";
+import { runInBackground } from "@/lib/cloudflare";
+import { getSupabaseAdmin } from "@/lib/supabase";
 import type { BackgroundJob, PortalRole, VerifiedCertificate } from "@/lib/types";
 
-/**
- * Lightweight persistent background job queue stored in `db.jobs`.
- * Offloads slow transactional emails (`axon@askme.pk`) and bulk CSV certificate imports
- * so HTTP request handlers return immediately without blocking user navigation.
- */
-function createJobRecord(
+async function createJobRecord(
   type: BackgroundJob["type"],
   summary: string,
   totalCount?: number
-): BackgroundJob {
-  const db = readDb();
+): Promise<BackgroundJob> {
   const job: BackgroundJob = {
     id: `job-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     type,
@@ -21,62 +21,78 @@ function createJobRecord(
     totalCount,
     createdAt: new Date().toISOString(),
   };
-  if (!Array.isArray(db.jobs)) {
-    db.jobs = [];
+
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    await sb.from("background_jobs").insert({
+      id: job.id,
+      job_type: job.type,
+      status: job.status,
+      summary: job.summary,
+      processed_count: 0,
+      total_count: totalCount || 0,
+      created_at: job.createdAt,
+    });
   }
-  db.jobs.unshift(job);
-  if (db.jobs.length > 60) {
-    db.jobs = db.jobs.slice(0, 60);
-  }
-  writeDb(db);
   return job;
 }
 
-function updateJobStatus(
+async function updateJobStatus(
   id: string,
   patch: Partial<BackgroundJob>
-): BackgroundJob | null {
-  const db = readDb();
-  if (!Array.isArray(db.jobs)) return null;
-  const idx = db.jobs.findIndex((j) => j.id === id);
-  if (idx < 0) return null;
-  db.jobs[idx] = { ...db.jobs[idx], ...patch };
-  writeDb(db);
-  return db.jobs[idx];
+): Promise<void> {
+  const sb = getSupabaseAdmin();
+  if (!sb) return;
+  await sb
+    .from("background_jobs")
+    .update({
+      ...(patch.status ? { status: patch.status } : {}),
+      ...(patch.processedCount !== undefined
+        ? { processed_count: patch.processedCount }
+        : {}),
+      ...(patch.error !== undefined ? { last_error: patch.error } : {}),
+      ...(patch.completedAt !== undefined
+        ? { completed_at: patch.completedAt }
+        : {}),
+    })
+    .eq("id", id);
 }
 
-export function listBackgroundJobs(limit = 20): BackgroundJob[] {
-  const db = readDb();
-  return (db.jobs || []).slice(0, limit);
+export async function listBackgroundJobs(
+  limit = 20
+): Promise<BackgroundJob[]> {
+  return listBackgroundJobsFromDb(limit);
 }
 
 /**
- * Offloads a transactional email dispatch onto an async microtask / macrotask worker.
+ * Offloads a transactional email dispatch via Cloudflare Workers `waitUntil`
+ * and persists telemetry in PostgreSQL `background_jobs`.
  */
-export function enqueueEmailDispatchJob<T>(
+export async function enqueueEmailDispatchJob<T>(
   summary: string,
   task: () => Promise<T>
-): BackgroundJob {
-  const job = createJobRecord("EMAIL_DISPATCH", summary, 1);
+): Promise<BackgroundJob> {
+  const job = await createJobRecord("EMAIL_DISPATCH", summary, 1);
 
-  setTimeout(() => {
-    updateJobStatus(job.id, { status: "processing" });
-    task()
-      .then(() => {
-        updateJobStatus(job.id, {
+  runInBackground(
+    (async () => {
+      await updateJobStatus(job.id, { status: "processing" });
+      try {
+        await task();
+        await updateJobStatus(job.id, {
           status: "completed",
           processedCount: 1,
           completedAt: new Date().toISOString(),
         });
-      })
-      .catch((err) => {
-        updateJobStatus(job.id, {
+      } catch (err) {
+        await updateJobStatus(job.id, {
           status: "failed",
           error: err instanceof Error ? err.message : "Email dispatch failed",
           completedAt: new Date().toISOString(),
         });
-      });
-  }, 15);
+      }
+    })()
+  );
 
   return job;
 }
@@ -91,15 +107,14 @@ export interface CsvCertificateRowInput {
 }
 
 /**
- * Processes bulk CSV certificate imports asynchronously in chunked batches
- * so large rosters never stall the API response or starve the Node event loop.
+ * Batches bulk CSV certificate imports into PostgreSQL cleanly with `waitUntil`.
  */
-export function enqueueBulkCertificateImportJob(
+export async function enqueueBulkCertificateImportJob(
   rows: CsvCertificateRowInput[],
   actorName: string,
   actorRole: PortalRole
-): { job: BackgroundJob; previewCount: number } {
-  const job = createJobRecord(
+): Promise<{ job: BackgroundJob; previewCount: number }> {
+  const job = await createJobRecord(
     "BULK_CSV_IMPORT",
     `Bulk certificate CSV import (${rows.length} rows) queued by ${actorName}`,
     rows.length
@@ -107,55 +122,41 @@ export function enqueueBulkCertificateImportJob(
 
   const CHUNK_SIZE = 25;
 
-  const processChunks = async () => {
-    updateJobStatus(job.id, { status: "processing", processedCount: 0 });
-    let processed = 0;
+  runInBackground(
+    (async () => {
+      await updateJobStatus(job.id, { status: "processing", processedCount: 0 });
+      let processed = 0;
 
-    try {
-      for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
-        const chunk = rows.slice(i, i + CHUNK_SIZE);
-        for (const row of chunk) {
-          issueCertificateRecord({
-            recipientName: row.recipientName,
-            eventOrRole: row.eventOrRole,
-            issueDate: row.issueDate,
-            certCode: row.certCode,
-            memberId: row.memberId,
-            type: row.type || "Event Attendance",
-            issuerAuthority: "AXON Technical Directorate & Executive Council",
-          });
-          processed += 1;
+      try {
+        for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
+          const chunk = rows.slice(i, i + CHUNK_SIZE);
+          await bulkIssueCertificates(chunk, actorName, actorRole);
+          processed += chunk.length;
+          await updateJobStatus(job.id, { processedCount: processed });
         }
-        updateJobStatus(job.id, { processedCount: processed });
-        // Yield cleanly to event loop between batches
-        await new Promise((resolve) => setTimeout(resolve, 10));
+
+        await appendAuditLog(
+          actorName,
+          actorRole,
+          "BULK_CERTIFICATE_CSV_COMPLETED",
+          `Processed ${processed} certificate records (Job ${job.id})`
+        );
+
+        await updateJobStatus(job.id, {
+          status: "completed",
+          processedCount: processed,
+          completedAt: new Date().toISOString(),
+        });
+      } catch (err) {
+        await updateJobStatus(job.id, {
+          status: "failed",
+          processedCount: processed,
+          error: err instanceof Error ? err.message : "CSV job error",
+          completedAt: new Date().toISOString(),
+        });
       }
-
-      appendAuditLog(
-        actorName,
-        actorRole,
-        "BULK_CERTIFICATE_CSV_UPLOAD",
-        `Uploaded ${processed} verified certificate records (Job ${job.id})`
-      );
-
-      updateJobStatus(job.id, {
-        status: "completed",
-        processedCount: processed,
-        completedAt: new Date().toISOString(),
-      });
-    } catch (err) {
-      updateJobStatus(job.id, {
-        status: "failed",
-        processedCount: processed,
-        error: err instanceof Error ? err.message : "CSV job error",
-        completedAt: new Date().toISOString(),
-      });
-    }
-  };
-
-  setTimeout(() => {
-    void processChunks();
-  }, 10);
+    })()
+  );
 
   return { job, previewCount: rows.length };
 }

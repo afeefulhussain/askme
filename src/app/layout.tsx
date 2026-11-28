@@ -1,24 +1,37 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono, Lora } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import SiteShell from "@/components/SiteShell";
+import ThemeProvider from "@/components/ThemeProvider";
+import { EVENTS } from "@/data/axonData";
 import { getUpcomingPublishedEvents } from "@/lib/db";
+import { isSupabaseConfigured } from "@/lib/supabase";
 
-const inter = Inter({
-  subsets: ["latin"],
+const inter = localFont({
+  src: "./fonts/inter-latin.woff2",
+  weight: "100 900",
+  style: "normal",
   variable: "--font-inter",
   display: "swap",
 });
 
-const lora = Lora({
-  subsets: ["latin"],
-  style: ["normal", "italic"],
+const lora = localFont({
+  src: [
+    { path: "./fonts/lora-latin.woff2", weight: "400 700", style: "normal" },
+    {
+      path: "./fonts/lora-italic-latin.woff2",
+      weight: "400 700",
+      style: "italic",
+    },
+  ],
   variable: "--font-serif",
   display: "swap",
 });
 
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
+const jetbrainsMono = localFont({
+  src: "./fonts/jetbrains-mono-latin.woff2",
+  weight: "100 800",
+  style: "normal",
   variable: "--font-mono",
   display: "swap",
 });
@@ -106,12 +119,20 @@ const jsonLdOrg = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const upcomingEvents = getUpcomingPublishedEvents().map((e) => ({
+  const dbEvents = await getUpcomingPublishedEvents().catch(() => []);
+  const sourceEvents =
+    dbEvents.length > 0 || isSupabaseConfigured()
+      ? dbEvents
+      : EVENTS.filter(
+          (e) => e.status === "Registrations Open" || e.status === "Scheduled"
+        );
+
+  const upcomingEvents = sourceEvents.map((e) => ({
     slug: e.slug,
     title: e.title,
     date: e.date,
@@ -122,16 +143,20 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${lora.variable} ${jetbrainsMono.variable} dark`}
+      className={`${inter.variable} ${lora.variable} ${jetbrainsMono.variable}`}
+      suppressHydrationWarning
     >
       <head>
+        <meta name="color-scheme" content="light dark" />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdOrg) }}
         />
       </head>
-      <body className="min-h-screen flex flex-col bg-void text-slate-100 font-sans selection:bg-cyan-axon selection:text-void-500 antialiased">
-        <SiteShell upcomingEvents={upcomingEvents}>{children}</SiteShell>
+      <body className="min-h-screen flex flex-col bg-void text-ink font-sans selection:bg-cyan-axon selection:text-white dark:selection:text-[#07090E] antialiased">
+        <ThemeProvider>
+          <SiteShell upcomingEvents={upcomingEvents}>{children}</SiteShell>
+        </ThemeProvider>
       </body>
     </html>
   );

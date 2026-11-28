@@ -127,10 +127,10 @@ export default function VerificationEngine({
   return (
     <div className="w-full space-y-8">
       {/* Search Input Box */}
-      <search className="block bg-void-card border border-void-border p-6 rounded-lg shadow-xl">
+      <search className="block bg-void-card border border-void-border p-6 rounded-lg">
         <label
           htmlFor="verify-code-input"
-          className="block text-xs font-mono uppercase tracking-wider text-slate-300 mb-2"
+          className="block text-xs font-mono uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2"
         >
           Search by Full Name, Certificate Serial ID, or Member ID
         </label>
@@ -143,9 +143,9 @@ export default function VerificationEngine({
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleSearch()}
               placeholder="e.g. Afeef Ul Hussain, AXN-26-313, or AXN-CERT-9042"
-              className="w-full bg-void-400 border border-void-border rounded px-4 py-3 pr-20 font-mono text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-axon transition-colors"
+              className="w-full bg-void-400 border border-void-border rounded px-4 py-3 pr-20 font-mono text-sm text-ink placeholder-slate-500 focus:outline-none focus:border-cyan-axon transition-colors"
             />
-            <span className="absolute right-3 top-3.5 text-xs font-mono text-slate-500">
+            <span className="absolute right-3 top-3.5 text-xs font-mono text-ink-muted">
               SHA-160
             </span>
           </div>
@@ -153,7 +153,7 @@ export default function VerificationEngine({
             type="button"
             onClick={() => handleSearch()}
             disabled={loading}
-            className="px-6 py-3 bg-cyan-axon hover:bg-cyan-300 text-void-500 font-mono text-xs uppercase font-bold tracking-wider rounded transition-all flex items-center justify-center gap-2 disabled:opacity-60"
+            className="px-6 py-3 bg-cyan-axon hover:opacity-90 text-white dark:text-[#07090E] font-mono text-xs uppercase font-bold tracking-wider rounded transition-opacity flex items-center justify-center gap-2 disabled:opacity-60"
           >
             {loading ? (
               <RefreshCw className="w-4 h-4 animate-spin" />
@@ -166,7 +166,7 @@ export default function VerificationEngine({
 
         {/* Quick sample chips */}
         <div className="mt-4 flex flex-wrap items-center gap-2 text-xs font-mono">
-          <span className="text-slate-500 text-[11px]">Registry Samples:</span>
+          <span className="text-ink-muted text-[11px]">Registry Samples:</span>
           {[
             "AXN-26-313",
             "AXN-CERT-9042",
@@ -180,7 +180,7 @@ export default function VerificationEngine({
                 setQuery(sample);
                 void handleSearch(sample);
               }}
-              className="px-2 py-0.5 bg-void-subtle border border-void-border/80 hover:border-cyan-axon/60 text-slate-300 rounded text-[11px] transition-colors"
+              className="px-2 py-0.5 bg-void-subtle border border-void-border hover:border-cyan-axon/60 text-slate-700 dark:text-slate-300 rounded text-[11px] transition-colors"
             >
               {sample}
             </button>
@@ -194,7 +194,7 @@ export default function VerificationEngine({
           {loading ? (
             <div className="p-8 text-center bg-void-card border border-void-border rounded-lg">
               <RefreshCw className="w-6 h-6 text-cyan-axon animate-spin mx-auto mb-2" />
-              <div className="text-xs font-mono text-slate-400">
+              <div className="text-xs font-mono text-ink-muted">
                 Querying AXON Institutional Cryptographic Registry...
               </div>
             </div>
@@ -208,7 +208,7 @@ export default function VerificationEngine({
               {results.map((result) => (
                 <div
                   key={result.certCode}
-                  className={`bg-void-card border rounded-lg p-6 sm:p-8 relative overflow-hidden shadow-2xl ${
+                  className={`bg-void-card border rounded-lg p-6 sm:p-8 relative overflow-hidden ${
                     result.status === "Active"
                       ? "border-circuit-green/40"
                       : "border-red-500/50"
@@ -231,7 +231,7 @@ export default function VerificationEngine({
                         className={`w-10 h-10 rounded-full border flex items-center justify-center ${
                           result.status === "Active"
                             ? "bg-circuit-green/10 border-circuit-green text-circuit-green"
-                            : "bg-red-500/10 border-red-500 text-red-400"
+                            : "bg-red-500/10 border-red-500 text-red-500"
                         }`}
                       >
                         {result.status === "Active" ? (
@@ -245,26 +245,26 @@ export default function VerificationEngine({
                           <span
                             className={`font-mono text-xs uppercase px-2 py-0.5 rounded border font-bold ${
                               result.status === "Active"
-                                ? "bg-circuit-green/20 text-circuit-green border-circuit-green/30"
-                                : "bg-red-500/20 text-red-400 border-red-500/40"
+                                ? "bg-circuit-green/15 text-circuit-green border-circuit-green/35"
+                                : "bg-red-500/15 text-red-500 border-red-500/40"
                             }`}
                           >
                             {result.status === "Active"
                               ? "AUTHENTIC // STATUS: ACTIVE"
                               : "INVALIDATED // STATUS: REVOKED"}
                           </span>
-                          <span className="text-xs font-mono text-slate-400">
+                          <span className="text-xs font-mono text-ink-muted">
                             {result.type}
                           </span>
                         </div>
-                        <h3 className="font-serif text-xl sm:text-2xl font-bold text-white mt-1">
+                        <h3 className="font-serif text-xl sm:text-2xl font-bold text-ink mt-1">
                           {result.recipientName}
                         </h3>
                       </div>
                     </div>
 
                     <div className="text-left sm:text-right font-mono text-xs">
-                      <div className="text-slate-400">CREDENTIAL SERIAL</div>
+                      <div className="text-ink-muted">CREDENTIAL SERIAL</div>
                       <div className="text-cyan-axon font-bold text-sm tracking-wider">
                         {result.certCode}
                       </div>
@@ -275,21 +275,21 @@ export default function VerificationEngine({
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6 py-6 font-mono text-xs border-b border-void-border">
                     <div className="space-y-4">
                       <div>
-                        <div className="text-slate-400 flex items-center gap-1.5 mb-1">
+                        <div className="text-ink-muted flex items-center gap-1.5 mb-1">
                           <Award className="w-3.5 h-3.5 text-cyan-axon" />
                           <span>OFFICIAL CITATION / ROLE</span>
                         </div>
-                        <div className="text-slate-200 font-sans text-sm font-medium">
+                        <div className="text-ink font-sans text-sm font-medium">
                           {result.eventOrRole}
                         </div>
                       </div>
 
                       <div>
-                        <div className="text-slate-400 flex items-center gap-1.5 mb-1">
+                        <div className="text-ink-muted flex items-center gap-1.5 mb-1">
                           <Building className="w-3.5 h-3.5 text-cyan-axon" />
                           <span>ISSUER AUTHORITY</span>
                         </div>
-                        <div className="text-slate-300">
+                        <div className="text-slate-700 dark:text-slate-300">
                           {result.issuerAuthority}
                         </div>
                       </div>
@@ -297,19 +297,19 @@ export default function VerificationEngine({
 
                     <div className="space-y-4">
                       <div>
-                        <div className="text-slate-400 flex items-center gap-1.5 mb-1">
+                        <div className="text-ink-muted flex items-center gap-1.5 mb-1">
                           <Calendar className="w-3.5 h-3.5 text-cyan-axon" />
                           <span>DATE OF OFFICIAL ISSUANCE</span>
                         </div>
-                        <div className="text-slate-200">{result.issueDate}</div>
+                        <div className="text-ink">{result.issueDate}</div>
                       </div>
 
                       <div>
-                        <div className="text-slate-400 flex items-center gap-1.5 mb-1">
+                        <div className="text-ink-muted flex items-center gap-1.5 mb-1">
                           <Hash className="w-3.5 h-3.5 text-cyan-axon" />
                           <span>CRYPTOGRAPHIC AUDIT HASH</span>
                         </div>
-                        <div className="text-slate-400 text-[11px] break-all select-all bg-void-400 p-2 rounded border border-void-border/70">
+                        <div className="text-ink-muted text-[11px] break-all select-all bg-void-subtle p-2 rounded border border-void-border">
                           {result.hash}
                         </div>
                       </div>
@@ -317,7 +317,7 @@ export default function VerificationEngine({
                   </div>
 
                   {/* Institutional Footer Seal */}
-                  <div className="pt-4 flex flex-col sm:flex-row items-start sm:items-center justify-between text-[11px] font-mono text-slate-400 gap-2">
+                  <div className="pt-4 flex flex-col sm:flex-row items-start sm:items-center justify-between text-[11px] font-mono text-ink-muted gap-2">
                     <div className="flex items-center gap-2">
                       <span
                         className={`w-1.5 h-1.5 rounded-full ${
@@ -332,7 +332,7 @@ export default function VerificationEngine({
                           : "CREDENTIAL REVOKED BY AXON EXECUTIVE COUNCIL"}
                       </span>
                     </div>
-                    <div className="text-slate-400">
+                    <div className="text-ink-muted">
                       ASKME.PK // IMAC NODE 01
                     </div>
                   </div>
@@ -341,17 +341,17 @@ export default function VerificationEngine({
             </>
           ) : (
             <div className="bg-void-card border border-red-500/30 rounded-lg p-6 sm:p-8 text-center">
-              <AlertCircle className="w-10 h-10 text-red-400 mx-auto mb-3" />
-              <h3 className="text-lg font-serif font-bold text-white mb-2">
+              <AlertCircle className="w-10 h-10 text-red-500 mx-auto mb-3" />
+              <h3 className="text-lg font-serif font-bold text-ink mb-2">
                 Credential Record Not Found
               </h3>
-              <p className="text-xs font-mono text-slate-400 max-w-md mx-auto mb-4">
+              <p className="text-xs font-mono text-ink-muted max-w-md mx-auto mb-4">
                 The query{" "}
-                <span className="text-white font-bold">&quot;{query}&quot;</span>{" "}
+                <span className="text-ink font-bold">&quot;{query}&quot;</span>{" "}
                 does not match any active certificate serial or member identity
                 in the AXON verification registry.
               </p>
-              <div className="text-[11px] font-mono text-slate-400">
+              <div className="text-[11px] font-mono text-ink-muted">
                 For administrative verification discrepancies, contact{" "}
                 <a
                   href="mailto:axon@askme.pk"
@@ -369,10 +369,10 @@ export default function VerificationEngine({
       <div className="rounded-xl border border-void-border bg-void-card overflow-hidden">
         <div className="px-6 py-4 border-b border-void-border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h2 className="font-serif text-lg font-bold text-white">
+            <h2 className="font-serif text-lg font-bold text-ink">
               Live Credential Ledger
             </h2>
-            <p className="text-[11px] font-mono text-slate-400">
+            <p className="text-[11px] font-mono text-ink-muted">
               {dirLoading
                 ? "Filtering registry..."
                 : `Showing ${directoryRows.length} of ${dirTotal} indexed credentials`}
@@ -386,7 +386,7 @@ export default function VerificationEngine({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse font-mono text-xs">
             <thead>
-              <tr className="border-b border-void-border text-slate-400 text-[10px] uppercase bg-void-400/50">
+              <tr className="border-b border-void-border text-ink-muted text-[10px] uppercase bg-void-subtle">
                 <th className="py-3 px-4">Serial ID</th>
                 <th className="py-3 px-4">Recipient</th>
                 <th className="py-3 px-4">Citation / Role</th>
@@ -394,16 +394,16 @@ export default function VerificationEngine({
                 <th className="py-3 px-4 text-right">Inspect</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-void-border/50">
+            <tbody className="divide-y divide-void-border">
               {directoryRows.map((row) => (
-                <tr key={row.certCode} className="hover:bg-void-subtle/40">
+                <tr key={row.certCode} className="hover:bg-void-subtle/50">
                   <td className="py-3 px-4 text-cyan-axon font-bold whitespace-nowrap">
                     {row.certCode}
                   </td>
-                  <td className="py-3 px-4 text-white font-sans font-medium">
+                  <td className="py-3 px-4 text-ink font-sans font-medium">
                     {row.recipientName}
                   </td>
-                  <td className="py-3 px-4 text-slate-300 font-sans max-w-xs truncate">
+                  <td className="py-3 px-4 text-slate-700 dark:text-slate-300 font-sans max-w-xs truncate">
                     {row.eventOrRole}
                   </td>
                   <td className="py-3 px-4">
@@ -411,7 +411,7 @@ export default function VerificationEngine({
                       className={`px-2 py-0.5 rounded border text-[10px] ${
                         row.status === "Active"
                           ? "bg-circuit-green/15 border-circuit-green/40 text-circuit-green"
-                          : "bg-red-500/15 border-red-500/40 text-red-400"
+                          : "bg-red-500/15 border-red-500/40 text-red-500"
                       }`}
                     >
                       {row.status}
@@ -433,7 +433,7 @@ export default function VerificationEngine({
               ))}
               {directoryRows.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-slate-400">
+                  <td colSpan={5} className="py-8 text-center text-ink-muted">
                     No indexed certificates match the current query.
                   </td>
                 </tr>
@@ -442,24 +442,24 @@ export default function VerificationEngine({
           </table>
         </div>
 
-        <div className="px-6 py-3 border-t border-void-border bg-void-400/30 flex items-center justify-between font-mono text-xs">
+        <div className="px-6 py-3 border-t border-void-border bg-void-subtle/50 flex items-center justify-between font-mono text-xs">
           <button
             type="button"
             disabled={dirPage <= 1}
             onClick={() => setDirPage((p) => Math.max(1, p - 1))}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-void-border text-slate-300 hover:border-cyan-axon disabled:opacity-40"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-void-border text-ink hover:border-cyan-axon disabled:opacity-40"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
             <span>Prev</span>
           </button>
-          <span className="text-[11px] text-slate-400">
+          <span className="text-[11px] text-ink-muted">
             Page {dirPage} of {dirTotalPages}
           </span>
           <button
             type="button"
             disabled={dirPage >= dirTotalPages}
             onClick={() => setDirPage((p) => Math.min(dirTotalPages, p + 1))}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-void-border text-slate-300 hover:border-cyan-axon disabled:opacity-40"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-void-border text-ink hover:border-cyan-axon disabled:opacity-40"
           >
             <span>Next</span>
             <ChevronRight className="w-3.5 h-3.5" />
