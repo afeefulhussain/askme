@@ -7,7 +7,7 @@ import {
   ArrowUpRight,
   Check,
   Copy,
-  FileText,
+  Download,
   Globe,
   Mail,
   MapPin,
@@ -148,6 +148,44 @@ export default function PortfolioProfileClient({
     }
   };
 
+  const handlePrintCv = () => {
+    setLiveStatusMsg("Opening CV PDF export dialog.");
+    window.print();
+  };
+
+  const renderCvButton = (compact = false) => {
+    const className = compact
+      ? "inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-[#FAF9F6] dark:bg-[#141B29] border border-[#D1D5DB] dark:border-[#334155] text-sm font-medium text-[#0F172A] dark:text-[#F8FAFC] hover:border-[#0F172A] dark:hover:border-cyan-axon transition-colors"
+      : "inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white dark:bg-[#0D121D] border border-[#D1D5DB] dark:border-[#334155] text-sm font-medium text-[#0F172A] dark:text-[#F8FAFC] hover:border-[#0F172A] dark:hover:border-cyan-axon transition-colors";
+
+    if (profile.resumeUrl) {
+      return (
+        <a
+          href={profile.resumeUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          download={`${profile.slug}-cv.pdf`}
+          className={className}
+        >
+          <Download className="w-4 h-4 text-[#64748B] dark:text-slate-400" />
+          <span>Download CV</span>
+        </a>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        onClick={handlePrintCv}
+        title="Print or save portfolio CV as PDF"
+        className={className}
+      >
+        <Download className="w-4 h-4 text-[#64748B] dark:text-slate-400" />
+        <span>Download CV</span>
+      </button>
+    );
+  };
+
   const socialItems = [
     profile.socials.github
       ? {
@@ -195,13 +233,13 @@ export default function PortfolioProfileClient({
   }>;
 
   return (
-    <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0A0D14] text-[#0F172A] dark:text-[#F8FAFC] font-sans selection:bg-[#0F172A] selection:text-[#FAF9F6] dark:selection:bg-cyan-axon dark:selection:text-[#07090E]">
+    <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0A0D14] print:bg-white text-[#0F172A] dark:text-[#F8FAFC] print:text-[#0F172A] font-sans selection:bg-[#0F172A] selection:text-[#FAF9F6] dark:selection:bg-cyan-axon dark:selection:text-[#07090E]">
       <span role="status" className="sr-only">
         {liveStatusMsg}
       </span>
 
       {/* SECTION 1: Minimal Top Nav Bar */}
-      <header className="sticky top-0 z-30 border-b border-[#E5E7EB] dark:border-[#1E2738] bg-[#FAF9F6]/90 dark:bg-[#0A0D14]/90 backdrop-blur-md">
+      <header className="no-print sticky top-0 z-30 border-b border-[#E5E7EB] dark:border-[#1E2738] bg-[#FAF9F6]/90 dark:bg-[#0A0D14]/90 backdrop-blur-md">
         <div className="max-w-5xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <Link
@@ -322,7 +360,7 @@ export default function PortfolioProfileClient({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="no-print flex flex-wrap items-center gap-3">
             {hasWork ? (
               <a
                 href="#work"
@@ -359,17 +397,7 @@ export default function PortfolioProfileClient({
               )}
             </button>
 
-            {profile.resumeUrl && (
-              <a
-                href={profile.resumeUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white dark:bg-[#0D121D] border border-[#E5E7EB] dark:border-[#1E2738] text-sm text-[#475569] dark:text-slate-300 hover:text-[#0F172A] dark:hover:text-white transition-colors"
-              >
-                <FileText className="w-4 h-4" />
-                Resume PDF
-              </a>
-            )}
+            {renderCvButton(false)}
           </div>
         </section>
 
@@ -600,7 +628,7 @@ export default function PortfolioProfileClient({
               </p>
             </div>
 
-            <div className="flex flex-col sm:flex-row md:flex-col items-stretch sm:items-center md:items-end gap-3 shrink-0">
+            <div className="no-print flex flex-col sm:flex-row md:flex-col items-stretch sm:items-center md:items-end gap-3 shrink-0">
               <div className="flex flex-wrap items-center gap-2.5">
                 <a
                   href={`mailto:${profile.email}`}
@@ -626,6 +654,7 @@ export default function PortfolioProfileClient({
                     </>
                   )}
                 </button>
+                {renderCvButton(true)}
               </div>
 
               {socialItems.length > 0 && (
@@ -657,7 +686,7 @@ export default function PortfolioProfileClient({
                 {profile.fullName} · Verified AXON Network Portfolio (askme.pk)
               </span>
             </div>
-            <div className="flex items-center gap-5">
+            <div className="no-print flex items-center gap-5">
               <Link
                 href="/talent"
                 className="hover:text-[#0F172A] dark:hover:text-white"

@@ -1,12 +1,19 @@
 import React from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import {
+  INITIAL_ENDORSEMENTS,
+  MEMBERS_PORTFOLIOS,
+  PROJECTS,
+} from "@/data/axonData";
 import { getEndorsements, getMemberByUsername, queryProjects } from "@/lib/db";
 import { sanitizePublicMember } from "@/lib/rbac";
 import {
   DEMO_PORTFOLIO_PROFILE,
   toMemberPortfolioProfile,
 } from "@/lib/portfolio";
+import { isSupabaseConfigured } from "@/lib/supabase";
+import type { AxonMember } from "@/lib/types";
 import PortfolioProfileClient from "@/components/PortfolioProfileClient";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +22,22 @@ interface PageProps {
   params: Promise<{
     slug: string;
   }>;
+}
+
+async function resolvePublicMember(slug: string): Promise<AxonMember | null> {
+  if (isSupabaseConfigured()) {
+    const dbMember = await getMemberByUsername(slug).catch(() => null);
+    if (!dbMember || dbMember.rbacRole === "PENDING_APPLICANT" || !dbMember.isPublic) {
+      return null;
+    }
+    return dbMember;
+  }
+
+  const staticMember = MEMBERS_PORTFOLIOS[slug] || null;
+  if (!staticMember || staticMember.rbacRole === "PENDING_APPLICANT" || !staticMember.isPublic) {
+    return null;
+  }
+  return staticMember;
 }
 
 export async function generateMetadata({
@@ -29,8 +52,8 @@ export async function generateMetadata({
     };
   }
 
-  const member = await getMemberByUsername(slug).catch(() => null);
-  if (!member || member.rbacRole === "PENDING_APPLICANT" || !member.isPublic) {
+  const member = await resolvePublicMember(slug);
+  if (!member) {
     return { title: "Member Portfolio" };
   }
 
@@ -48,26 +71,36 @@ export default async function DynamicPortfolioPage({ params }: PageProps) {
     return <PortfolioProfileClient profile={DEMO_PORTFOLIO_PROFILE} isDemo />;
   }
 
-  const memberRaw = await getMemberByUsername(slug).catch(() => null);
-
-  if (
-    !memberRaw ||
-    memberRaw.rbacRole === "PENDING_APPLICANT" ||
-    !memberRaw.isPublic
-  ) {
+  const memberRaw = await resolvePublicMember(slug);
+  if (!memberRaw) {
     notFound();
   }
 
   const safeMember = sanitizePublicMember(memberRaw);
 
-  const [projectsRes, memberEndorsements] = await Promise.all([
-    queryProjects({
-      includeUnapproved: false,
-      username: safeMember.username,
-      limit: 20,
-    }).catch(() => ({ items: [] })),
-    getEndorsements(safeMember.username).catch(() => []),
-  ]);
+  const [projectsItems, memberEndorsements] = isSupabaseConfigured()
+    ? await Promise.all([
+        queryProjects({
+          includeUnapproved: false,
+          username: safeMember.username,
+          limit: 20,
+        })
+          .then((res) => res.items)
+          .catch(() => []),
+        getEndorsements(safeMember.username).catch(() => []),
+      ])
+    : [
+        PROJECTS.filter(
+          (p) =>
+            p.status === "Verified & Active" &&
+            p.author.username.toLowerCase() === safeMember.username.toLowerCase()
+        ),
+        INITIAL_ENDORSEMENTS.filter(
+          (e) =>
+            e.recipientUsername.toLowerCase() ===
+            safeMember.username.toLowerCase()
+        ),
+      ];
 
   const profile = toMemberPortfolioProfile(
     {
@@ -78,7 +111,7 @@ export default async function DynamicPortfolioPage({ params }: PageProps) {
       portalResponsibilities: undefined,
       passwordHash: undefined,
     },
-    projectsRes.items,
+    projectsItems,
     memberEndorsements
   );
 
