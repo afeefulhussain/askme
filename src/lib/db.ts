@@ -38,7 +38,11 @@ import {
 } from "@/data/axonData";
 import { deriveInitialPassword, hashPassword } from "@/lib/auth";
 import { sanitizePublicMember, sanitizeSessionMember } from "@/lib/rbac";
-import { DB_PROJECTIONS, getSupabaseAdmin } from "@/lib/supabase";
+import {
+  DB_PROJECTIONS,
+  getSupabaseAdmin,
+  sanitizeSupabaseUrl,
+} from "@/lib/supabase";
 
 export class DatabaseNotConfiguredError extends Error {
   constructor(
@@ -126,7 +130,7 @@ export function getSupabaseKeyRoleDiagnostic(): {
   keyKind: "service_role" | "anon_or_publishable" | "unknown" | "missing";
   warning: string | null;
 } {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const url = sanitizeSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
   if (url && (!url.startsWith("https://") || url.includes("supabase.com/dashboard"))) {
     return {
       keyKind: "unknown",
@@ -134,7 +138,7 @@ export function getSupabaseKeyRoleDiagnostic(): {
         "NEXT_PUBLIC_SUPABASE_URL must be your project API URL (https://<project-ref>.supabase.co), not the Supabase dashboard URL.",
     };
   }
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.replace(/[\r\n\t]/g, "").trim();
   if (!key) {
     return {
       keyKind: "missing",

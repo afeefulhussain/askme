@@ -19,6 +19,7 @@
   },
   "vars": {
     "NEXT_PUBLIC_SITE_URL": "https://askme.pk",
+    "NEXT_PUBLIC_SUPABASE_URL": "https://eoetncvrgtihlylattno.supabase.co",
     "AXON_FROM_EMAIL": "AXON Council <axon@askme.pk>"
   }
   // Optional Cloudflare R2 object storage binding for uploaded avatars/posters:

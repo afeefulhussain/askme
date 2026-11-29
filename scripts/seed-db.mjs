@@ -29,8 +29,15 @@ function loadEnvFile(filename) {
 loadEnvFile(".env.local");
 loadEnvFile(".env");
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || "")
+  .replace(/[\r\n\t]/g, "")
+  .trim()
+  .replace(/^[\["'`<\s]+|[\]"'`>\s]+$/g, "")
+  .replace(/\/+$/, "");
+const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || "")
+  .replace(/[\r\n\t]/g, "")
+  .trim()
+  .replace(/^["'`]+|["'`]+$/g, "");
 
 if (!url || !key) {
   console.error(

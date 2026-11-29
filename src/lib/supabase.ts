@@ -1,9 +1,26 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+export function sanitizeSupabaseUrl(raw?: string): string {
+  if (!raw) return "";
+  return raw
+    .replace(/[\r\n\t]/g, "")
+    .trim()
+    .replace(/^[\["'`<\s]+|[\]"'`>\s]+$/g, "")
+    .replace(/\/+$/, "");
+}
+
+function sanitizeEnvSecret(raw?: string): string {
+  if (!raw) return "";
+  return raw
+    .replace(/[\r\n\t]/g, "")
+    .trim()
+    .replace(/^["'`]+|["'`]+$/g, "");
+}
+
 export function isSupabaseConfigured(): boolean {
   return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() &&
-      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+    sanitizeSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL) &&
+      sanitizeEnvSecret(process.env.SUPABASE_SERVICE_ROLE_KEY)
   );
 }
 
@@ -50,8 +67,8 @@ let cachedAnonClient: SupabaseClient | null = null;
  * Reuses pooled HTTP / PostgREST connections across serverless/Worker invocations.
  */
 export function getSupabaseAdmin(): SupabaseClient | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/, "");
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const url = sanitizeSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const serviceKey = sanitizeEnvSecret(process.env.SUPABASE_SERVICE_ROLE_KEY);
   if (!url || !serviceKey) return null;
 
   if (!cachedAdminClient) {
@@ -68,8 +85,8 @@ export function getSupabaseAdmin(): SupabaseClient | null {
 }
 
 export function getSupabaseAnon(): SupabaseClient | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/, "");
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  const url = sanitizeSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const anonKey = sanitizeEnvSecret(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
   if (!url || !anonKey) return null;
 
   if (!cachedAnonClient) {
