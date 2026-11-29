@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { GitHubIcon } from "@/components/BrandIcons";
 import DigitalIdCard from "@/components/DigitalIdCard";
+import LogoutButton from "@/components/LogoutButton";
 import ThemeToggle from "@/components/ThemeToggle";
 import type {
   BlogPost,
@@ -395,6 +396,7 @@ export default function MemberDashboardClient({
               Open Council / Wing Console →
             </Link>
           )}
+          <LogoutButton />
         </div>
       </div>
 

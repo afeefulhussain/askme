@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   ShieldCheck,
   ChevronDown,
@@ -10,16 +10,15 @@ import {
   X,
   ArrowUpRight,
   Users,
-  LogOut,
 } from "lucide-react";
 import type { SessionUser } from "@/lib/types";
 import { canAccessAdmin, canAccessDashboard } from "@/lib/rbac";
 import AxonMark from "@/components/AxonMark";
+import LogoutButton from "@/components/LogoutButton";
 import ThemeToggle from "@/components/ThemeToggle";
 
 export default function Navbar() {
   const pathname = usePathname();
-  const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [utilitiesOpen, setUtilitiesOpen] = useState(false);
   const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
@@ -69,14 +68,6 @@ export default function Navbar() {
       document.removeEventListener("keydown", handleEscape);
     };
   }, []);
-
-  const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
-    setSessionUser(null);
-    window.dispatchEvent(new Event("axon-auth-changed"));
-    router.push("/");
-    router.refresh();
-  };
 
   return (
     <header className="sticky top-0 z-50 w-full bg-void/90 backdrop-blur-md border-b border-void-border no-print">
@@ -222,15 +213,12 @@ export default function Navbar() {
                   </span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </Link>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  aria-label="Sign out"
-                  title="Sign out"
-                  className="w-9 h-9 rounded-lg border border-void-border/80 text-ink-muted hover:text-red-500 hover:border-red-500/40 inline-flex items-center justify-center transition-colors"
-                >
-                  <LogOut className="w-4 h-4" />
-                </button>
+                <LogoutButton
+                  label="Sign Out"
+                  redirectTo="/"
+                  onAfterLogout={() => setSessionUser(null)}
+                  className="px-3 py-2 rounded-lg border border-void-border/80 text-[13px] font-medium text-ink-muted hover:text-red-500 hover:border-red-500/40 inline-flex items-center gap-1.5 transition-colors disabled:opacity-60"
+                />
               </div>
             ) : (
               <Link
@@ -318,13 +306,38 @@ export default function Navbar() {
             </Link>
           </div>
           <div className="pt-3">
-            <Link
-              href="/join"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block w-full py-2.5 text-center text-sm bg-[#0F172A] dark:bg-white text-white dark:text-[#0A0D14] font-medium rounded-lg"
-            >
-              Apply to Join AXON
-            </Link>
+            {sessionUser && canAccessDashboard(sessionUser.rbacRole) ? (
+              <div className="flex flex-col gap-2">
+                <Link
+                  href={
+                    canAccessAdmin(sessionUser.rbacRole) ? "/admin" : "/dashboard"
+                  }
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="block w-full py-2.5 text-center text-sm bg-[#0F172A] dark:bg-white text-white dark:text-[#0A0D14] font-medium rounded-lg"
+                >
+                  {canAccessAdmin(sessionUser.rbacRole)
+                    ? "Open Console"
+                    : "Open Dashboard"}
+                </Link>
+                <LogoutButton
+                  label="Sign Out"
+                  redirectTo="/"
+                  onAfterLogout={() => {
+                    setSessionUser(null);
+                    setMobileMenuOpen(false);
+                  }}
+                  className="w-full py-2.5 text-center text-sm border border-void-border text-ink hover:text-red-500 hover:border-red-500/40 font-medium rounded-lg inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+                />
+              </div>
+            ) : (
+              <Link
+                href="/join"
+                onClick={() => setMobileMenuOpen(false)}
+                className="block w-full py-2.5 text-center text-sm bg-[#0F172A] dark:bg-white text-white dark:text-[#0A0D14] font-medium rounded-lg"
+              >
+                Apply to Join AXON
+              </Link>
+            )}
           </div>
         </div>
       )}

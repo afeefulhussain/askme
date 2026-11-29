@@ -26,6 +26,7 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
+import LogoutButton from "@/components/LogoutButton";
 import ThemeToggle from "@/components/ThemeToggle";
 import type {
   AuditLog,
@@ -777,7 +778,7 @@ export default function AdminPanelClient({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <ThemeToggle compact />
           <Link
             href="/dashboard"
@@ -792,6 +793,7 @@ export default function AdminPanelClient({
             <ShieldCheck className="w-3.5 h-3.5 text-cyan-axon" />
             <span>Public Verifier</span>
           </Link>
+          <LogoutButton />
         </div>
       </div>
 
