@@ -38,20 +38,15 @@ export default function ThemeToggle({
       type="button"
       onClick={handleToggle}
       aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-      title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-md border border-void-border bg-void-card hover:border-cyan-axon/60 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors font-mono text-[11px] ${
-        compact ? "w-8 h-8" : "h-8 px-2.5"
+      title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+      className={`inline-flex items-center justify-center rounded-full border border-void-border/80 bg-transparent hover:bg-void-subtle text-slate-600 dark:text-slate-300 hover:text-ink transition-colors ${
+        compact ? "w-8 h-8" : "w-9 h-9"
       }`}
     >
       {isDark ? (
-        <Sun className="w-3.5 h-3.5 text-amber-500 dark:text-cyan-axon shrink-0" />
+        <Sun className="w-4 h-4" strokeWidth={1.75} />
       ) : (
-        <Moon className="w-3.5 h-3.5 text-slate-700 shrink-0" />
-      )}
-      {!compact && (
-        <span className="hidden lg:inline">
-          {mounted ? (isDark ? "Light" : "Dark") : "Theme"}
-        </span>
+        <Moon className="w-4 h-4" strokeWidth={1.75} />
       )}
     </button>
   );

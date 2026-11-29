@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -10,13 +9,12 @@ import {
   Menu,
   X,
   ArrowUpRight,
-  Terminal,
-  UserCheck,
   Users,
   LogOut,
 } from "lucide-react";
 import type { SessionUser } from "@/lib/types";
 import { canAccessAdmin, canAccessDashboard } from "@/lib/rbac";
+import AxonMark from "@/components/AxonMark";
 import ThemeToggle from "@/components/ThemeToggle";
 
 export default function Navbar() {
@@ -81,71 +79,19 @@ export default function Navbar() {
   };
 
   return (
-    <header className="sticky top-0 z-50 w-full bg-void/95 backdrop-blur-md border-b border-void-border no-print">
-      {/* Top micro-bar */}
-      <div className="border-b border-void-border bg-void-subtle/70 px-4 py-1 text-[11px] font-mono text-ink-muted">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-circuit-green shrink-0"></span>
-            <span className="truncate">UET LAHORE // IMAC NODE 01</span>
-            <span className="hidden sm:inline opacity-40">|</span>
-            <span className="hidden sm:inline">INDEPENDENT UMBRELLA NETWORK</span>
-          </div>
-          <div className="flex items-center gap-3 text-[10px] shrink-0">
-            {sessionUser ? (
-              <>
-                <Link
-                  href={
-                    canAccessAdmin(sessionUser.rbacRole)
-                      ? "/admin"
-                      : "/dashboard"
-                  }
-                  className="text-circuit-green hover:underline font-semibold uppercase"
-                >
-                  {sessionUser.name} ({sessionUser.memberId})
-                </Link>
-                <span className="opacity-40">|</span>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="text-ink-muted hover:text-red-500 transition-colors inline-flex items-center gap-1"
-                >
-                  <LogOut className="w-3 h-3" />
-                  <span>SIGN OUT</span>
-                </button>
-              </>
-            ) : (
-              <Link
-                href="/login"
-                className="text-ink-muted hover:text-ink transition-colors"
-              >
-                @ASKME.PK PORTAL LOGIN
-              </Link>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Main navigation */}
+    <header className="sticky top-0 z-50 w-full bg-void/90 backdrop-blur-md border-b border-void-border no-print">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           {/* Logo & Brand Identity */}
-          <Link href="/" className="flex items-center gap-3 group">
-            <div className="w-9 h-9 rounded bg-void-card border border-void-border flex items-center justify-center p-1 group-hover:border-cyan-axon/60 transition-colors">
-              <Image
-                src="/assets/axon-mark.svg"
-                alt="AXON Brand Mark"
-                width={32}
-                height={32}
-                className="w-full h-full object-contain"
-                priority
-              />
+          <Link href="/" className="flex items-center gap-2.5 group shrink-0">
+            <div className="w-9 h-9 rounded-lg border border-void-border/80 bg-void-card flex items-center justify-center p-1 group-hover:border-slate-400 dark:group-hover:border-slate-600 transition-colors">
+              <AxonMark className="w-full h-full text-ink" />
             </div>
-            <div className="flex flex-col">
-              <span className="font-serif text-lg font-bold tracking-tight text-ink group-hover:text-cyan-axon transition-colors">
+            <div className="flex flex-col leading-none">
+              <span className="font-serif text-lg font-bold tracking-tight text-ink">
                 AXON
               </span>
-              <span className="text-[10px] font-mono tracking-wider text-ink-muted uppercase -mt-1">
+              <span className="text-[10px] font-sans tracking-wide text-ink-muted mt-0.5">
                 Together We Transmit
               </span>
             </div>
@@ -154,129 +100,104 @@ export default function Navbar() {
           {/* Desktop Nav Links */}
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center space-x-1 lg:space-x-2"
+            className="hidden md:flex items-center gap-1"
           >
             <Link
               href="/about"
-              className={`px-3 py-1.5 text-xs font-mono uppercase tracking-wider rounded transition-colors ${
+              className={`px-3 py-1.5 text-[13px] font-medium rounded-lg transition-colors ${
                 pathname === "/about"
-                  ? "text-cyan-axon bg-void-subtle"
-                  : "text-slate-700 dark:text-slate-300 hover:text-ink hover:bg-void-subtle"
+                  ? "text-ink bg-void-subtle"
+                  : "text-slate-600 dark:text-slate-300 hover:text-ink hover:bg-void-subtle/70"
               }`}
             >
               About
             </Link>
             <Link
               href="/wings"
-              className={`px-3 py-1.5 text-xs font-mono uppercase tracking-wider rounded transition-colors ${
+              className={`px-3 py-1.5 text-[13px] font-medium rounded-lg transition-colors ${
                 pathname?.startsWith("/wings")
-                  ? "text-cyan-axon bg-void-subtle"
-                  : "text-slate-700 dark:text-slate-300 hover:text-ink hover:bg-void-subtle"
+                  ? "text-ink bg-void-subtle"
+                  : "text-slate-600 dark:text-slate-300 hover:text-ink hover:bg-void-subtle/70"
               }`}
             >
               11 Directorates
             </Link>
             <Link
               href="/events"
-              className={`px-3 py-1.5 text-xs font-mono uppercase tracking-wider rounded transition-colors ${
+              className={`px-3 py-1.5 text-[13px] font-medium rounded-lg transition-colors ${
                 pathname?.startsWith("/events")
-                  ? "text-cyan-axon bg-void-subtle"
-                  : "text-slate-700 dark:text-slate-300 hover:text-ink hover:bg-void-subtle"
+                  ? "text-ink bg-void-subtle"
+                  : "text-slate-600 dark:text-slate-300 hover:text-ink hover:bg-void-subtle/70"
               }`}
             >
               Events
             </Link>
             <Link
               href="/projects"
-              className={`px-3 py-1.5 text-xs font-mono uppercase tracking-wider rounded transition-colors ${
+              className={`px-3 py-1.5 text-[13px] font-medium rounded-lg transition-colors ${
                 pathname?.startsWith("/projects")
-                  ? "text-cyan-axon bg-void-subtle"
-                  : "text-slate-700 dark:text-slate-300 hover:text-ink hover:bg-void-subtle"
+                  ? "text-ink bg-void-subtle"
+                  : "text-slate-600 dark:text-slate-300 hover:text-ink hover:bg-void-subtle/70"
               }`}
             >
               Projects
             </Link>
             <Link
               href="/blogs"
-              className={`px-3 py-1.5 text-xs font-mono uppercase tracking-wider rounded transition-colors ${
+              className={`px-3 py-1.5 text-[13px] font-medium rounded-lg transition-colors ${
                 pathname?.startsWith("/blogs")
-                  ? "text-cyan-axon bg-void-subtle"
-                  : "text-slate-700 dark:text-slate-300 hover:text-ink hover:bg-void-subtle"
+                  ? "text-ink bg-void-subtle"
+                  : "text-slate-600 dark:text-slate-300 hover:text-ink hover:bg-void-subtle/70"
               }`}
             >
               Research &amp; Blogs
             </Link>
 
-            {/* Discreet Utilities Dropdown */}
+            {/* Clean More Dropdown */}
             <div className="relative" ref={dropdownRef}>
               <button
                 type="button"
                 aria-expanded={utilitiesOpen}
                 onClick={() => setUtilitiesOpen((prev) => !prev)}
-                className="px-3 py-1.5 text-xs font-mono uppercase tracking-wider text-ink-muted hover:text-ink hover:bg-void-subtle rounded flex items-center gap-1 transition-colors"
+                className="px-3 py-1.5 text-[13px] font-medium text-slate-600 dark:text-slate-300 hover:text-ink hover:bg-void-subtle/70 rounded-lg inline-flex items-center gap-1 transition-colors"
               >
                 <span>More</span>
                 <ChevronDown
-                  className={`w-3 h-3 transition-transform ${
+                  className={`w-3.5 h-3.5 transition-transform ${
                     utilitiesOpen ? "rotate-180" : ""
                   }`}
                 />
               </button>
 
               {utilitiesOpen && (
-                <div className="absolute right-0 mt-2 w-64 rounded-lg bg-void-card border border-void-border p-2 text-xs font-mono z-50">
-                  <div className="text-[10px] text-ink-muted uppercase px-3 py-1 border-b border-void-border">
-                    Utilities &amp; Portals
-                  </div>
+                <div className="absolute right-0 mt-2 w-60 rounded-xl bg-void-card border border-void-border p-1.5 text-sm shadow-sm z-50">
                   <Link
                     href="/verify"
                     onClick={() => setUtilitiesOpen(false)}
-                    className="flex items-center gap-2.5 px-3 py-2 text-ink hover:text-cyan-axon hover:bg-void-subtle rounded mt-1"
+                    className="flex items-start gap-2.5 px-3 py-2.5 text-ink hover:bg-void-subtle rounded-lg transition-colors"
                   >
-                    <ShieldCheck className="w-4 h-4 text-cyan-axon shrink-0" />
+                    <ShieldCheck className="w-4 h-4 text-cyan-axon shrink-0 mt-0.5" />
                     <div>
-                      <div className="font-semibold">Verify Credential</div>
-                      <div className="text-[10px] text-ink-muted">
-                        Certificate &amp; Member ID Audit
+                      <div className="font-medium text-[13px] leading-snug">
+                        Verify Credential
+                      </div>
+                      <div className="text-[11px] text-ink-muted">
+                        Certificates &amp; Member IDs
                       </div>
                     </div>
                   </Link>
                   <Link
                     href="/talent"
                     onClick={() => setUtilitiesOpen(false)}
-                    className="flex items-center gap-2.5 px-3 py-2 text-ink hover:text-cyan-axon hover:bg-void-subtle rounded mt-1"
+                    className="flex items-start gap-2.5 px-3 py-2.5 text-ink hover:bg-void-subtle rounded-lg transition-colors"
                   >
-                    <Users className="w-4 h-4 text-cyan-axon shrink-0" />
+                    <Users className="w-4 h-4 text-cyan-axon shrink-0 mt-0.5" />
                     <div>
-                      <div className="font-semibold">Talent Directory</div>
-                      <div className="text-[10px] text-ink-muted">
+                      <div className="font-medium text-[13px] leading-snug">
+                        Talent Directory
+                      </div>
+                      <div className="text-[11px] text-ink-muted">
                         Verified Member Portfolios
-                      </div>
-                    </div>
-                  </Link>
-                  <Link
-                    href="/dashboard"
-                    onClick={() => setUtilitiesOpen(false)}
-                    className="flex items-center gap-2.5 px-3 py-2 text-ink hover:text-cyan-axon hover:bg-void-subtle rounded mt-1"
-                  >
-                    <UserCheck className="w-4 h-4 text-circuit-green shrink-0" />
-                    <div>
-                      <div className="font-semibold">Member Dashboard</div>
-                      <div className="text-[10px] text-ink-muted">
-                        Digital ID &amp; Portfolio Builder
-                      </div>
-                    </div>
-                  </Link>
-                  <Link
-                    href="/admin"
-                    onClick={() => setUtilitiesOpen(false)}
-                    className="flex items-center gap-2.5 px-3 py-2 text-ink hover:text-cyan-axon hover:bg-void-subtle rounded mt-1"
-                  >
-                    <Terminal className="w-4 h-4 text-ink-muted shrink-0" />
-                    <div>
-                      <div className="font-semibold">Admin Console</div>
-                      <div className="text-[10px] text-ink-muted">
-                        Executive Council Moderation
                       </div>
                     </div>
                   </Link>
@@ -289,17 +210,32 @@ export default function Navbar() {
           <div className="hidden sm:flex items-center gap-2.5">
             <ThemeToggle />
             {sessionUser && canAccessDashboard(sessionUser.rbacRole) ? (
-              <Link
-                href="/dashboard"
-                className="px-4 py-2 text-xs font-mono uppercase tracking-wider text-white dark:text-[#07090E] bg-cyan-axon hover:opacity-90 font-semibold rounded transition-opacity flex items-center gap-1.5"
-              >
-                <span>Dashboard</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </Link>
+              <div className="flex items-center gap-2">
+                <Link
+                  href={
+                    canAccessAdmin(sessionUser.rbacRole) ? "/admin" : "/dashboard"
+                  }
+                  className="px-4 py-2 text-[13px] font-medium text-white dark:text-[#0A0D14] bg-[#0F172A] dark:bg-white hover:opacity-90 rounded-lg transition-opacity inline-flex items-center gap-1.5"
+                >
+                  <span>
+                    {canAccessAdmin(sessionUser.rbacRole) ? "Console" : "Dashboard"}
+                  </span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  aria-label="Sign out"
+                  title="Sign out"
+                  className="w-9 h-9 rounded-lg border border-void-border/80 text-ink-muted hover:text-red-500 hover:border-red-500/40 inline-flex items-center justify-center transition-colors"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </div>
             ) : (
               <Link
                 href="/join"
-                className="px-4 py-2 text-xs font-mono uppercase tracking-wider text-white dark:text-[#07090E] bg-cyan-axon hover:opacity-90 font-semibold rounded transition-opacity flex items-center gap-1.5"
+                className="px-4 py-2 text-[13px] font-medium text-white dark:text-[#0A0D14] bg-[#0F172A] dark:bg-white hover:opacity-90 rounded-lg transition-opacity inline-flex items-center gap-1.5"
               >
                 <span>Join AXON</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
@@ -328,7 +264,7 @@ export default function Navbar() {
 
       {/* Mobile menu dropdown */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-void-border bg-void-card px-4 pt-3 pb-6 space-y-2 font-mono text-sm">
+        <div className="md:hidden border-t border-void-border bg-void-card px-4 pt-3 pb-6 space-y-1.5 font-sans text-sm">
           <Link
             href="/about"
             onClick={() => setMobileMenuOpen(false)}
@@ -380,30 +316,14 @@ export default function Navbar() {
               <ShieldCheck className="w-4 h-4" />
               <span>Verify Credential / Member ID</span>
             </Link>
-            <Link
-              href="/dashboard"
-              onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center gap-2 py-2 text-ink"
-            >
-              <UserCheck className="w-4 h-4 text-circuit-green" />
-              <span>Member Dashboard &amp; Digital ID</span>
-            </Link>
-            <Link
-              href="/admin"
-              onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center gap-2 py-2 text-ink-muted"
-            >
-              <Terminal className="w-4 h-4" />
-              <span>Admin Management Console</span>
-            </Link>
           </div>
           <div className="pt-3">
             <Link
               href="/join"
               onClick={() => setMobileMenuOpen(false)}
-              className="block w-full py-2.5 text-center text-xs font-mono uppercase bg-cyan-axon text-white dark:text-[#07090E] font-semibold rounded"
+              className="block w-full py-2.5 text-center text-sm bg-[#0F172A] dark:bg-white text-white dark:text-[#0A0D14] font-medium rounded-lg"
             >
-              Join AXON Network
+              Apply to Join AXON
             </Link>
           </div>
         </div>

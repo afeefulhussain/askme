@@ -16,6 +16,7 @@ import type {
   PublicAxonMember,
   SafeSessionMember,
 } from "@/lib/types";
+import AxonMark from "@/components/AxonMark";
 import QrCodeSvg from "@/components/QrCodeSvg";
 
 interface DigitalIdCardProps {
@@ -193,14 +194,8 @@ export default function DigitalIdCard({ member }: DigitalIdCardProps) {
         {/* Header */}
         <div className="flex items-center justify-between border-b border-void-border/70 pb-4 mb-5">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded bg-void-500 border border-void-border flex items-center justify-center p-1 shadow-inner">
-              <Image
-                src="/assets/axon-mark.svg"
-                alt="AXON"
-                width={32}
-                height={32}
-                className="w-full h-full object-contain"
-              />
+            <div className="w-9 h-9 rounded bg-white/10 border border-white/15 flex items-center justify-center p-1">
+              <AxonMark className="w-full h-full text-white" />
             </div>
             <div>
               <div className="font-serif font-bold text-base tracking-tight text-white">

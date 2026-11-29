@@ -63,17 +63,6 @@ export default async function HomePage() {
     <div className="flex flex-col w-full">
       {/* 1. HERO SECTION */}
       <section className="relative border-b border-void-border pt-16 pb-20 md:pt-24 md:pb-28 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
-        <div className="flex flex-wrap items-center gap-3 mb-6 font-mono text-xs">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-void-card border border-void-border text-slate-700 dark:text-slate-300">
-            <span className="w-1.5 h-1.5 rounded-full bg-circuit-green"></span>
-            <span>ORIGIN // IMAC, UET LAHORE</span>
-          </span>
-          <span className="text-ink-muted">/</span>
-          <span className="text-ink-muted">TOGETHER WE TRANSMIT</span>
-          <span className="text-ink-muted">/</span>
-          <span className="text-cyan-axon">11 SPECIALIZED WINGS</span>
-        </div>
-
         <div className="max-w-4xl">
           <h1 className="font-serif text-3xl sm:text-5xl lg:text-6xl font-normal tracking-tight text-ink leading-[1.15]">
             An independent umbrella network advancing{" "}
@@ -94,10 +83,10 @@ export default async function HomePage() {
             cyber, and peer-reviewed technical research.
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center gap-4 font-mono text-xs">
+          <div className="mt-8 flex flex-wrap items-center gap-3.5 font-sans text-sm">
             <Link
               href="/join"
-              className="px-6 py-3.5 bg-cyan-axon text-white dark:text-[#07090E] font-bold uppercase tracking-wider rounded hover:opacity-90 transition-opacity flex items-center gap-2"
+              className="px-6 py-3 bg-[#0F172A] dark:bg-white text-white dark:text-[#0A0D14] font-medium rounded-lg hover:opacity-90 transition-opacity inline-flex items-center gap-2"
             >
               <span>Join AXON Inductions</span>
               <ArrowRight className="w-4 h-4" />
@@ -105,17 +94,10 @@ export default async function HomePage() {
 
             <Link
               href="/wings"
-              className="px-6 py-3.5 bg-void-card border border-void-border text-ink hover:border-cyan-axon/50 font-medium uppercase tracking-wider rounded transition-colors flex items-center gap-2"
+              className="px-6 py-3 bg-void-card border border-void-border text-ink hover:border-slate-400 dark:hover:border-slate-600 font-medium rounded-lg transition-colors inline-flex items-center gap-2"
             >
               <span>Explore 11 Directorates</span>
               <ArrowUpRight className="w-4 h-4 text-ink-muted" />
-            </Link>
-
-            <Link
-              href="/contact"
-              className="px-5 py-3.5 text-ink-muted hover:text-ink uppercase tracking-wider transition-colors"
-            >
-              Partner / Sponsor
             </Link>
           </div>
         </div>

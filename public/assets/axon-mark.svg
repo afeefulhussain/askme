@@ -1,12 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-  <!-- Precision Mechanical Gear (12 teeth, left-centered arc) -->
-  <g transform="translate(52,62)">
-    <path d="M-24,-10 L-29,-14 L-26,-20 L-20,-18 A25,25 0 0 1 -13,-24 L-15,-30 L-8,-32 L-5,-26 A25,25 0 0 1 3,-26 L6,-32 L13,-30 L11,-24 A25,25 0 0 1 17,-18 L12,-13 A17,17 0 1 0 -10,13 L-15,19 A25,25 0 0 1 -20,12 L-26,14 L-29,8 L-23,4 A25,25 0 0 1 -24,-10 Z" fill="#00F0FF"/>
-  </g>
-  <!-- Upward Architectural "A" -->
-  <path d="M24 94 L58 26 L67 26 L94 94 L83 94 L75 73 L46 73 L35 94 Z M51 63 L71 63 L61 38 Z" fill="#F8FAFC"/>
-  <!-- Active Neural Transmission Node & Crossbar -->
-  <path d="M40 70 L95 40" stroke="#00F0FF" stroke-width="5.5" stroke-linecap="round"/>
-  <circle cx="98" cy="38" r="7" fill="#0A0D14" stroke="#00F0FF" stroke-width="4"/>
-  <circle cx="98" cy="38" r="2.2" fill="#10B981"/>
+  <style>
+    .axon-ink { fill: #0F172A; }
+    .axon-stroke { stroke: #0F172A; }
+    @media (prefers-color-scheme: dark) {
+      .axon-ink { fill: #F8FAFC; }
+      .axon-stroke { stroke: #F8FAFC; }
+    }
+  </style>
+  <path class="axon-ink" d="M25 63 L23.5 58.4 L17.6 59.6 L17.6 52.1 L23.1 51.8 A21 21 0 0 1 24.3 46.8 L18.6 44.8 L22.2 38.1 L27.5 41.1 A21 21 0 0 1 31.1 37.5 L27.4 32.7 L33.9 29.0 L36.8 34.3 A21 21 0 0 1 41.1 33.2 L40.2 27.3 L47.8 27.3 L47.6 33.3 L46.4 40.2 A14 14 0 1 0 31.3 59.9 Z"/>
+  <path class="axon-ink" d="M62 25 L98 93 L80 93 L61.5 52 L44 82 L32 93 L18 93 Z"/>
+  <path class="axon-ink" d="M34 93 C44 74, 62 66, 86 54 C94 50, 98 46, 100 43 C96 51, 88 57, 75 63 C57 71, 44 79, 41 93 Z"/>
+  <path class="axon-stroke" d="M73 51 C89 47, 99 54, 93 66 C90 71, 86 74, 83 75" stroke-width="2.5" stroke-linecap="round"/>
+  <circle class="axon-stroke" cx="101.5" cy="40.5" r="5.5" stroke-width="3.2"/>
 </svg>

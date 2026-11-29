@@ -1,8 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-  <rect width="120" height="120" rx="16" fill="#0A0D14"/>
-  <rect x="4" y="4" width="112" height="112" rx="12" stroke="#1E2738" stroke-width="2"/>
-  <path d="M24 24H36M24 24V36M96 24H84M96 24V36M24 96H36M24 96V84M96 96H84M96 96V84" stroke="#00F0FF" stroke-opacity="0.45" stroke-width="2"/>
-  <path d="M32 84L49 36H56L73 84H65L60.5 70H44.5L40 84H32ZM46.8 63H58.2L52.5 45.2L46.8 63Z" fill="#00F0FF"/>
-  <path d="M72 48L82 66L92 48H99L86 71L99.5 92H92.2L82 75.5L71.8 92H64.5L78 71L65 48H72Z" fill="#94A3B8"/>
-  <circle cx="96" cy="24" r="3" fill="#10B981"/>
+  <style>
+    .axon-ink { fill: #0F172A; }
+    .axon-stroke { stroke: #0F172A; }
+    @media (prefers-color-scheme: dark) {
+      .axon-ink { fill: #F8FAFC; }
+      .axon-stroke { stroke: #F8FAFC; }
+    }
+  </style>
+  <path class="axon-ink" d="M25 63 L23.5 58.4 L17.6 59.6 L17.6 52.1 L23.1 51.8 A21 21 0 0 1 24.3 46.8 L18.6 44.8 L22.2 38.1 L27.5 41.1 A21 21 0 0 1 31.1 37.5 L27.4 32.7 L33.9 29.0 L36.8 34.3 A21 21 0 0 1 41.1 33.2 L40.2 27.3 L47.8 27.3 L47.6 33.3 L46.4 40.2 A14 14 0 1 0 31.3 59.9 Z"/>
+  <path class="axon-ink" d="M62 25 L98 93 L80 93 L61.5 52 L44 82 L32 93 L18 93 Z"/>
+  <path class="axon-ink" d="M34 93 C44 74, 62 66, 86 54 C94 50, 98 46, 100 43 C96 51, 88 57, 75 63 C57 71, 44 79, 41 93 Z"/>
+  <path class="axon-stroke" d="M73 51 C89 47, 99 54, 93 66 C90 71, 86 74, 83 75" stroke-width="2.5" stroke-linecap="round"/>
+  <circle class="axon-stroke" cx="101.5" cy="40.5" r="5.5" stroke-width="3.2"/>
 </svg>

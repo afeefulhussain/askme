@@ -1,65 +1,27 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   Mail,
   KeyRound,
   ArrowRight,
   AlertCircle,
-  ShieldCheck,
   CheckCircle2,
   RotateCcw,
   Lock,
   Eye,
   EyeOff,
 } from "lucide-react";
+import AxonMark from "@/components/AxonMark";
 import { canAccessAdmin } from "@/lib/rbac";
 import type { PortalRole } from "@/lib/types";
-
-const QUICK_ACCOUNTS: Array<{
-  label: string;
-  roleTag: string;
-  email: string;
-}> = [
-  {
-    label: "Super Admin / President (Afeef Ul Hussain)",
-    roleTag: "SUPER_ADMIN",
-    email: "afeef@askme.pk",
-  },
-  {
-    label: "Technical Director (Arham)",
-    roleTag: "DIRECTOR",
-    email: "arham@askme.pk",
-  },
-  {
-    label: "Core Lead (Wajiha — VP)",
-    roleTag: "CORE_LEAD",
-    email: "wajiha@askme.pk",
-  },
-  {
-    label: "Finance Auditor (Abeer Zafar)",
-    roleTag: "CORE_AUDITOR",
-    email: "abeer@askme.pk",
-  },
-  {
-    label: "Faculty Advisor (Miss Manahal)",
-    roleTag: "ADVISOR",
-    email: "manahal@askme.pk",
-  },
-  {
-    label: "Pending Applicant (Daniyal)",
-    roleTag: "PENDING_APPLICANT",
-    email: "daniyal@uet.edu.pk",
-  },
-];
 
 export default function LoginFormClient() {
   const router = useRouter();
   const [authMode, setAuthMode] = useState<"password" | "otp">("password");
   const [step, setStep] = useState<"email" | "otp">("email");
-  const [email, setEmail] = useState("afeef@askme.pk");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [otpCode, setOtpCode] = useState("");
@@ -96,20 +58,18 @@ export default function LoginFormClient() {
           password,
         }),
       });
-
       const data = (await res.json()) as {
         error?: string;
         user?: { rbacRole: PortalRole };
       };
-
       if (!res.ok) {
-        setError(data.error || "Invalid email or password.");
+        setError(data.error || "Invalid @askme.pk login credentials.");
         return;
       }
 
       navigateByRole(data.user?.rbacRole || "APPROVED_MEMBER");
     } catch {
-      setError("Network error while verifying credentials.");
+      setError("Network error while signing in.");
     } finally {
       submitLockRef.current = false;
       setLoading(false);
@@ -133,19 +93,19 @@ export default function LoginFormClient() {
 
       const data = (await res.json()) as {
         error?: string;
-        recipientName?: string;
-        provider?: string;
         message?: string;
+        provider?: string;
         sentVia?: string;
+        recipientName?: string;
         devOtpPreview?: string;
       };
 
       if (!res.ok) {
-        setError(data.error || "Unable to send OTP verification code.");
+        setError(data.error || "Failed to send verification code.");
         return;
       }
 
-      setRecipientName(data.recipientName || email);
+      setRecipientName(data.recipientName || email.trim());
       setStep("otp");
       setSentNotice(
         data.message ||
@@ -199,23 +159,16 @@ export default function LoginFormClient() {
   };
 
   return (
-    <div className="p-8 rounded-2xl bg-void-card border border-void-border font-mono text-xs">
+    <div className="p-7 sm:p-8 rounded-2xl bg-void-card border border-void-border font-sans text-sm">
       <div className="text-center mb-6">
-        <div className="w-12 h-12 rounded bg-void-subtle border border-void-border flex items-center justify-center p-2 mx-auto mb-3">
-          <Image
-            src="/assets/axon-mark.svg"
-            alt="AXON Brand Mark"
-            width={36}
-            height={36}
-            priority
-            className="w-full h-full object-contain"
-          />
+        <div className="w-12 h-12 rounded-xl bg-void-subtle border border-void-border flex items-center justify-center p-2 mx-auto mb-3.5">
+          <AxonMark className="w-full h-full text-ink" />
         </div>
-        <h1 className="font-serif text-2xl font-bold text-ink">
+        <h1 className="font-serif text-2xl font-semibold tracking-tight text-ink">
           AXON Portal Sign-In
         </h1>
-        <p className="text-ink-muted text-[11px] mt-1">
-          @askme.pk Institutional Password &amp; 6-Digit OTP Gateway
+        <p className="text-ink-muted text-xs mt-1">
+          Sign in with your @askme.pk credentials or a 6-digit email code.
         </p>
       </div>
 
@@ -223,7 +176,7 @@ export default function LoginFormClient() {
       <div
         role="tablist"
         aria-label="Authentication method"
-        className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-void-subtle border border-void-border mb-6"
+        className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-void-subtle border border-void-border mb-6"
       >
         <button
           type="button"
@@ -233,13 +186,13 @@ export default function LoginFormClient() {
             setAuthMode("password");
             setError(null);
           }}
-          className={`py-2 rounded text-[11px] uppercase tracking-wider font-semibold transition-colors ${
+          className={`py-2 rounded-lg text-xs font-medium transition-colors ${
             authMode === "password"
-              ? "bg-cyan-axon text-white dark:text-[#07090E]"
-              : "text-slate-700 dark:text-slate-300 hover:text-ink"
+              ? "bg-[#0F172A] dark:bg-white text-white dark:text-[#0A0D14]"
+              : "text-slate-600 dark:text-slate-300 hover:text-ink"
           }`}
         >
-          @askme.pk Password
+          Password
         </button>
         <button
           type="button"
@@ -249,20 +202,20 @@ export default function LoginFormClient() {
             setAuthMode("otp");
             setError(null);
           }}
-          className={`py-2 rounded text-[11px] uppercase tracking-wider font-semibold transition-colors ${
+          className={`py-2 rounded-lg text-xs font-medium transition-colors ${
             authMode === "otp"
-              ? "bg-cyan-axon text-white dark:text-[#07090E]"
-              : "text-slate-700 dark:text-slate-300 hover:text-ink"
+              ? "bg-[#0F172A] dark:bg-white text-white dark:text-[#0A0D14]"
+              : "text-slate-600 dark:text-slate-300 hover:text-ink"
           }`}
         >
-          Email + 6-Digit OTP
+          Email OTP
         </button>
       </div>
 
       {error && (
         <div
           role="alert"
-          className="mb-4 p-3 rounded bg-red-500/10 border border-red-500/40 text-red-500 flex items-center gap-2"
+          className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs flex items-center gap-2"
         >
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
@@ -270,43 +223,13 @@ export default function LoginFormClient() {
       )}
 
       {authMode === "password" ? (
-        <form onSubmit={handlePasswordLogin} className="space-y-5">
-          <div>
-            <span className="block text-slate-700 dark:text-slate-300 mb-2 uppercase text-[11px]">
-              Quick Select Role Account (@askme.pk)
-            </span>
-            <div className="grid grid-cols-1 gap-1.5 max-h-48 overflow-y-auto pr-1">
-              {QUICK_ACCOUNTS.filter((a) => a.roleTag !== "PENDING_APPLICANT").map(
-                (acct) => (
-                  <button
-                    key={acct.email}
-                    type="button"
-                    onClick={() => {
-                      setEmail(acct.email);
-                      setError(null);
-                    }}
-                    className={`px-3 py-2 rounded border text-left text-[11px] flex items-center justify-between transition-colors ${
-                      email.toLowerCase() === acct.email
-                        ? "bg-cyan-axon/10 border-cyan-axon text-ink font-semibold"
-                        : "bg-void-400 border-void-border text-slate-700 dark:text-slate-300 hover:border-cyan-axon/50"
-                    }`}
-                  >
-                    <span className="truncate mr-2">{acct.label}</span>
-                    <span className="text-[10px] text-cyan-axon shrink-0">
-                      {acct.roleTag}
-                    </span>
-                  </button>
-                )
-              )}
-            </div>
-          </div>
-
+        <form onSubmit={handlePasswordLogin} className="space-y-4">
           <div>
             <label
               htmlFor="login-email-input"
-              className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]"
+              className="block text-slate-700 dark:text-slate-300 mb-1.5 text-xs font-medium"
             >
-              AXON @askme.pk Login ID *
+              Email Address
             </label>
             <div className="relative">
               <input
@@ -317,18 +240,18 @@ export default function LoginFormClient() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@askme.pk"
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 pl-9 text-ink placeholder-slate-500 focus:outline-none focus:border-cyan-axon"
+                className="w-full bg-void-400 border border-void-border rounded-lg px-3.5 py-2.5 pl-9 text-sm text-ink placeholder-slate-400 focus:outline-none focus:border-cyan-axon"
               />
-              <Mail className="w-4 h-4 text-ink-muted absolute left-3 top-2.5" />
+              <Mail className="w-4 h-4 text-ink-muted absolute left-3 top-3" />
             </div>
           </div>
 
           <div>
             <label
               htmlFor="login-password-input"
-              className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]"
+              className="block text-slate-700 dark:text-slate-300 mb-1.5 text-xs font-medium"
             >
-              Portal Password *
+              Password
             </label>
             <div className="relative">
               <input
@@ -338,10 +261,10 @@ export default function LoginFormClient() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your assigned password"
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 pl-9 pr-10 text-ink placeholder-slate-500 focus:outline-none focus:border-cyan-axon"
+                placeholder="Enter your password"
+                className="w-full bg-void-400 border border-void-border rounded-lg px-3.5 py-2.5 pl-9 pr-10 text-sm text-ink placeholder-slate-400 focus:outline-none focus:border-cyan-axon"
               />
-              <Lock className="w-4 h-4 text-ink-muted absolute left-3 top-2.5" />
+              <Lock className="w-4 h-4 text-ink-muted absolute left-3 top-3" />
               <button
                 type="button"
                 aria-label={showPassword ? "Hide password" : "Show password"}
@@ -356,57 +279,25 @@ export default function LoginFormClient() {
                 )}
               </button>
             </div>
-            <p className="mt-1.5 text-[10px] text-ink-muted leading-relaxed">
-              Password governance: Self-service password resets are disabled.
-              Only the AXON President (SUPER_ADMIN) can reset credentials.
-            </p>
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 bg-cyan-axon hover:opacity-90 text-white dark:text-[#07090E] font-bold uppercase rounded transition-opacity flex items-center justify-center gap-2 disabled:opacity-60"
+            className="w-full py-2.5 bg-[#0F172A] dark:bg-white hover:opacity-90 text-white dark:text-[#0A0D14] text-sm font-medium rounded-lg transition-opacity flex items-center justify-center gap-2 disabled:opacity-60"
           >
-            <span>{loading ? "Authenticating..." : "Sign In to Dashboard"}</span>
+            <span>{loading ? "Signing in..." : "Sign In"}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
       ) : step === "email" ? (
-        <form onSubmit={handleRequestOtp} className="space-y-5">
-          <div>
-            <span className="block text-slate-700 dark:text-slate-300 mb-2 uppercase text-[11px]">
-              Quick Select Institutional Identity
-            </span>
-            <div className="grid grid-cols-1 gap-1.5 max-h-48 overflow-y-auto pr-1">
-              {QUICK_ACCOUNTS.map((acct) => (
-                <button
-                  key={acct.email}
-                  type="button"
-                  onClick={() => {
-                    setEmail(acct.email);
-                    setError(null);
-                  }}
-                  className={`px-3 py-2 rounded border text-left text-[11px] flex items-center justify-between transition-colors ${
-                    email.toLowerCase() === acct.email
-                      ? "bg-cyan-axon/10 border-cyan-axon text-ink font-semibold"
-                      : "bg-void-400 border-void-border text-slate-700 dark:text-slate-300 hover:border-cyan-axon/50"
-                  }`}
-                >
-                  <span className="truncate mr-2">{acct.label}</span>
-                  <span className="text-[10px] text-cyan-axon shrink-0">
-                    {acct.roleTag}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-
+        <form onSubmit={handleRequestOtp} className="space-y-4">
           <div>
             <label
               htmlFor="otp-email-input"
-              className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]"
+              className="block text-slate-700 dark:text-slate-300 mb-1.5 text-xs font-medium"
             >
-              Registered AXON or Applicant Email *
+              Registered Email Address
             </label>
             <div className="relative">
               <input
@@ -417,19 +308,19 @@ export default function LoginFormClient() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@askme.pk"
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 pl-9 text-ink placeholder-slate-500 focus:outline-none focus:border-cyan-axon"
+                className="w-full bg-void-400 border border-void-border rounded-lg px-3.5 py-2.5 pl-9 text-sm text-ink placeholder-slate-400 focus:outline-none focus:border-cyan-axon"
               />
-              <Mail className="w-4 h-4 text-ink-muted absolute left-3 top-2.5" />
+              <Mail className="w-4 h-4 text-ink-muted absolute left-3 top-3" />
             </div>
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 bg-cyan-axon hover:opacity-90 text-white dark:text-[#07090E] font-bold uppercase rounded transition-opacity flex items-center justify-center gap-2 disabled:opacity-60"
+            className="w-full py-2.5 bg-[#0F172A] dark:bg-white hover:opacity-90 text-white dark:text-[#0A0D14] text-sm font-medium rounded-lg transition-opacity flex items-center justify-center gap-2 disabled:opacity-60"
           >
             <span>
-              {loading ? "Dispatching Code..." : "Send 6-Digit Login Code"}
+              {loading ? "Sending code..." : "Send 6-Digit Code"}
             </span>
             <ArrowRight className="w-4 h-4" />
           </button>
@@ -437,29 +328,29 @@ export default function LoginFormClient() {
       ) : (
         <form onSubmit={handleVerifyOtp} className="space-y-4">
           {sentNotice && (
-            <div className="p-3 rounded bg-circuit-green/10 border border-circuit-green/40 text-circuit-green flex items-start gap-2">
+            <div className="p-3 rounded-lg bg-circuit-green/10 border border-circuit-green/30 text-circuit-green text-xs flex items-start gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
               <div>
-                <div className="font-bold">{recipientName}</div>
-                <div className="text-[11px]">{sentNotice}</div>
+                <div className="font-semibold">{recipientName}</div>
+                <div>{sentNotice}</div>
               </div>
             </div>
           )}
 
           {devPreviewCode && (
-            <div className="p-3 rounded bg-cyan-axon/10 border border-cyan-axon/40 text-ink flex items-center justify-between gap-2">
+            <div className="p-3 rounded-lg bg-cyan-axon/10 border border-cyan-axon/30 text-ink flex items-center justify-between gap-2">
               <div>
-                <div className="text-[10px] text-cyan-axon uppercase">
-                  LOCAL / DEV OTP PREVIEW
+                <div className="text-[11px] text-cyan-axon font-medium">
+                  Verification Preview
                 </div>
-                <div className="text-lg font-bold tracking-widest text-ink">
+                <div className="text-lg font-mono font-bold tracking-widest text-ink">
                   {devPreviewCode}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setOtpCode(devPreviewCode)}
-                className="px-3 py-1.5 bg-cyan-axon text-white dark:text-[#07090E] font-bold uppercase rounded text-[10px]"
+                className="px-3 py-1.5 bg-[#0F172A] dark:bg-white text-white dark:text-[#0A0D14] font-medium rounded-md text-xs"
               >
                 Use Code
               </button>
@@ -469,9 +360,9 @@ export default function LoginFormClient() {
           <div>
             <label
               htmlFor="otp-code-input"
-              className="block text-slate-700 dark:text-slate-300 mb-1.5 uppercase text-[11px]"
+              className="block text-slate-700 dark:text-slate-300 mb-1.5 text-xs font-medium"
             >
-              Enter 6-Digit Verification Code *
+              6-Digit Verification Code
             </label>
             <div className="relative">
               <input
@@ -487,7 +378,7 @@ export default function LoginFormClient() {
                   setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))
                 }
                 placeholder="000000"
-                className="w-full bg-void-400 border border-void-border rounded px-4 py-3 pl-10 text-ink tracking-[0.4em] text-base font-bold placeholder-slate-500 focus:outline-none focus:border-cyan-axon"
+                className="w-full bg-void-400 border border-void-border rounded-lg px-4 py-3 pl-10 text-ink font-mono tracking-[0.4em] text-base font-bold placeholder-slate-400 focus:outline-none focus:border-cyan-axon"
               />
               <KeyRound className="w-4 h-4 text-cyan-axon absolute left-3 top-3.5" />
             </div>
@@ -496,11 +387,9 @@ export default function LoginFormClient() {
           <button
             type="submit"
             disabled={loading || otpCode.length !== 6}
-            className="w-full py-3 bg-cyan-axon hover:opacity-90 text-white dark:text-[#07090E] font-bold uppercase rounded transition-opacity flex items-center justify-center gap-2 disabled:opacity-60"
+            className="w-full py-2.5 bg-[#0F172A] dark:bg-white hover:opacity-90 text-white dark:text-[#0A0D14] text-sm font-medium rounded-lg transition-opacity flex items-center justify-center gap-2 disabled:opacity-60"
           >
-            <span>
-              {loading ? "Verifying Code..." : "Verify & Enter Portal"}
-            </span>
+            <span>{loading ? "Verifying..." : "Verify & Continue"}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
 
@@ -511,20 +400,13 @@ export default function LoginFormClient() {
               setOtpCode("");
               setError(null);
             }}
-            className="w-full py-2 text-ink-muted hover:text-ink flex items-center justify-center gap-1.5 text-[11px]"
+            className="w-full py-2 text-ink-muted hover:text-ink flex items-center justify-center gap-1.5 text-xs"
           >
-            <RotateCcw className="w-3 h-3" />
+            <RotateCcw className="w-3.5 h-3.5" />
             <span>Use Different Email</span>
           </button>
         </form>
       )}
-
-      <div className="mt-6 pt-4 border-t border-void-border text-center text-ink-muted text-[10px] flex items-center justify-center gap-1.5">
-        <ShieldCheck className="w-3.5 h-3.5 text-circuit-green" />
-        <span>
-          Scrypt + HMAC-SHA256 Auth • Signed HttpOnly Session • Together We Transmit
-        </span>
-      </div>
     </div>
   );
 }
