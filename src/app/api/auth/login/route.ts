@@ -6,7 +6,7 @@ import {
   signSession,
   verifyPassword,
 } from "@/lib/auth";
-import { appendAuditLog, findMemberByEmail } from "@/lib/db";
+import { appendAuditLog, findMemberByEmail, getHealthMetrics } from "@/lib/db";
 import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 import type { SessionUser } from "@/lib/types";
 import { passwordLoginSchema } from "@/lib/validation";
@@ -38,6 +38,18 @@ export async function POST(req: NextRequest) {
     const member = await findMemberByEmail(email, true);
 
     if (!member) {
+      const metrics = await getHealthMetrics().catch(() => null);
+      if (metrics && metrics.membersCount === 0) {
+        return NextResponse.json(
+          {
+            error:
+              metrics.keyWarning ||
+              metrics.seedError ||
+              "Supabase is connected but 0 council accounts are seeded yet. Run supabase/schema.sql in Supabase SQL Editor and verify SUPABASE_SERVICE_ROLE_KEY.",
+          },
+          { status: 503 }
+        );
+      }
       return NextResponse.json(
         { error: "Invalid login credentials." },
         { status: 401 }

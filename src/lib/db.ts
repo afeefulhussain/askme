@@ -90,7 +90,57 @@ function seedSaltForMember(memberId: string): string {
     .slice(0, 32);
 }
 
+let seedDone = false;
 let seedPromise: Promise<void> | null = null;
+let lastSeedError: string | null = null;
+
+export function getLastSeedDiagnostic(): string | null {
+  return lastSeedError;
+}
+
+export function getSupabaseKeyRoleDiagnostic(): {
+  keyKind: "service_role" | "anon_or_publishable" | "unknown" | "missing";
+  warning: string | null;
+} {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!key) {
+    return {
+      keyKind: "missing",
+      warning: "SUPABASE_SERVICE_ROLE_KEY is missing.",
+    };
+  }
+  if (key.startsWith("sb_publishable_")) {
+    return {
+      keyKind: "anon_or_publishable",
+      warning:
+        "SUPABASE_SERVICE_ROLE_KEY is set to a publishable/anon key (sb_publishable_...). Set it to the secret/service_role key from Supabase Project Settings -> API.",
+    };
+  }
+  if (key.startsWith("sb_secret_")) {
+    return { keyKind: "service_role", warning: null };
+  }
+  const parts = key.split(".");
+  if (parts.length === 3) {
+    try {
+      const payload = JSON.parse(
+        Buffer.from(parts[1], "base64url").toString("utf8")
+      ) as { role?: string };
+      if (payload.role === "anon") {
+        return {
+          keyKind: "anon_or_publishable",
+          warning:
+            "SUPABASE_SERVICE_ROLE_KEY is set to a JWT with role='anon'. Replace it with the service_role key from Supabase Project Settings -> API.",
+        };
+      }
+      if (payload.role === "service_role") {
+        return { keyKind: "service_role", warning: null };
+      }
+    } catch {
+      // ignore malformed JWT payload
+    }
+  }
+  return { keyKind: "unknown", warning: null };
+}
 
 /**
  * Idempotently seeds all 11 wings, 29 real AXON accounts (with @askme.pk login IDs &
@@ -100,21 +150,34 @@ let seedPromise: Promise<void> | null = null;
  */
 export async function ensureDatabaseSeeded(): Promise<void> {
   const sb = getSupabaseAdmin();
-  if (!sb) return;
+  if (!sb || seedDone) return;
   if (seedPromise) return seedPromise;
 
   seedPromise = (async () => {
     try {
+      const keyDiag = getSupabaseKeyRoleDiagnostic();
+      if (keyDiag.warning) {
+        lastSeedError = keyDiag.warning;
+        return;
+      }
+
       const { count, error } = await sb
         .from("users")
         .select("id", { count: "exact", head: true });
 
-      if (error || (count !== null && count > 0)) {
+      if (error) {
+        lastSeedError = `users table check failed: ${error.message}`;
+        return;
+      }
+
+      if (count !== null && count > 0) {
+        lastSeedError = null;
+        seedDone = true;
         return;
       }
 
       // 1. Seed all 11 wings
-      await sb.from("wings").upsert(
+      const { error: wingsError } = await sb.from("wings").upsert(
         WINGS.map((w) => ({
           id: w.id,
           slug: w.slug,
@@ -137,6 +200,10 @@ export async function ensureDatabaseSeeded(): Promise<void> {
         })),
         { onConflict: "id" }
       );
+      if (wingsError) {
+        lastSeedError = `wings seed failed: ${wingsError.message}`;
+        return;
+      }
 
       // 2. Seed all 29 council & directorate users + member_profiles + wing_assignments
       const seededUsers = Object.values(MEMBERS_PORTFOLIOS);
@@ -166,10 +233,17 @@ export async function ensureDatabaseSeeded(): Promise<void> {
         avatar_url: m.avatar,
       }));
 
-      const { data: insertedUsers } = await sb
+      const { data: insertedUsers, error: usersError } = await sb
         .from("users")
         .upsert(userRows, { onConflict: "username" })
         .select("id,username,wing_id,designation");
+
+      if (usersError || !insertedUsers || insertedUsers.length === 0) {
+        lastSeedError = usersError
+          ? `users seed failed: ${usersError.message}`
+          : "users upsert returned 0 rows (verify SUPABASE_SERVICE_ROLE_KEY and RLS policies).";
+        return;
+      }
 
       const userIdByUsername = new Map<string, string>();
       if (insertedUsers) {
@@ -232,8 +306,8 @@ export async function ensureDatabaseSeeded(): Promise<void> {
           .upsert(assignmentRows, { onConflict: "id" });
       }
 
-      // 3. Seed events, projects, blogs, certificates, applications, tasks, finance, audit logs, rsvps
-      await Promise.all([
+      // 3. Seed events first (event_rsvps references events.slug), alongside independent tables
+      const seedBatchResults = await Promise.all([
         sb.from("events").upsert(
           EVENTS.map((e) => ({
             id: e.id,
@@ -380,22 +454,34 @@ export async function ensureDatabaseSeeded(): Promise<void> {
           })),
           { onConflict: "id" }
         ),
-        sb.from("event_rsvps").upsert(
-          INITIAL_RSVPS.map((r) => ({
-            id: r.id,
-            event_slug: r.eventSlug,
-            event_title: r.eventTitle,
-            name: r.name,
-            email: r.email,
-            university: r.university,
-            member_id: r.memberId || null,
-            created_at: r.createdAt,
-          })),
-          { onConflict: "id" }
-        ),
       ]);
+
+      const { error: rsvpsError } = await sb.from("event_rsvps").upsert(
+        INITIAL_RSVPS.map((r) => ({
+          id: r.id,
+          event_slug: r.eventSlug,
+          event_title: r.eventTitle,
+          name: r.name,
+          email: r.email,
+          university: r.university,
+          member_id: r.memberId || null,
+          created_at: r.createdAt,
+        })),
+        { onConflict: "id" }
+      );
+
+      const batchError =
+        seedBatchResults.find((r) => r.error)?.error || rsvpsError;
+      if (batchError) {
+        lastSeedError = `partial seed warning: ${batchError.message}`;
+      } else {
+        lastSeedError = null;
+        seedDone = true;
+      }
     } catch (err) {
+      lastSeedError = err instanceof Error ? err.message : "Unexpected seed error";
       console.error("[AXON SEED ERROR]", err);
+    } finally {
       seedPromise = null;
     }
   })();
@@ -2615,7 +2701,11 @@ export async function getHealthMetrics(): Promise<{
   certificatesCount: number;
   projectsCount: number;
   wingsCount: number;
+  seedError?: string | null;
+  keyKind?: string;
+  keyWarning?: string | null;
 }> {
+  const keyDiag = getSupabaseKeyRoleDiagnostic();
   const sb = getSupabaseAdmin();
   if (!sb) {
     return {
@@ -2624,6 +2714,9 @@ export async function getHealthMetrics(): Promise<{
       certificatesCount: 0,
       projectsCount: 0,
       wingsCount: WINGS.length,
+      seedError: lastSeedError,
+      keyKind: keyDiag.keyKind,
+      keyWarning: keyDiag.warning,
     };
   }
   await ensureDatabaseSeeded();
@@ -2642,12 +2735,23 @@ export async function getHealthMetrics(): Promise<{
     sb.from("wings").select("id", { count: "exact", head: true }),
   ]);
 
+  const queryError =
+    us.error?.message ||
+    ev.error?.message ||
+    ce.error?.message ||
+    pr.error?.message ||
+    wi.error?.message ||
+    null;
+
   return {
     eventsCount: ev.count || 0,
     membersCount: us.count || 0,
     certificatesCount: ce.count || 0,
     projectsCount: pr.count || 0,
     wingsCount: wi.count || WINGS.length,
+    seedError: lastSeedError || queryError,
+    keyKind: keyDiag.keyKind,
+    keyWarning: keyDiag.warning,
   };
 }
 
