@@ -86,9 +86,15 @@ async function main() {
     process.env.NEXT_PUBLIC_SITE_URL ||
     "http://127.0.0.1:3000";
 
-  const { count } = await supabase
+  const { count, error: countError } = await supabase
     .from("users")
-    .select("id", { count: "exact", head: true });
+    .select("id", { count: "exact" })
+    .limit(1);
+
+  if (countError) {
+    console.error("Users check failed:", countError.code || "", countError.message);
+    process.exit(1);
+  }
 
   if ((count || 0) >= 29) {
     console.log(

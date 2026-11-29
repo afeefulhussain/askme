@@ -98,10 +98,42 @@ export function getLastSeedDiagnostic(): string | null {
   return lastSeedError;
 }
 
+function formatSupabaseError(
+  err:
+    | {
+        message?: string;
+        code?: string;
+        details?: string;
+        hint?: string;
+      }
+    | null
+    | undefined
+): string {
+  if (!err) return "Unknown Supabase error";
+  return (
+    [
+      err.code ? `[${err.code}]` : "",
+      err.message?.trim() || "Empty PostgREST error body",
+      err.details?.trim() ? `(${err.details.trim()})` : "",
+      err.hint?.trim() ? `Hint: ${err.hint.trim()}` : "",
+    ]
+      .filter(Boolean)
+      .join(" ") || "Unknown Supabase error"
+  );
+}
+
 export function getSupabaseKeyRoleDiagnostic(): {
   keyKind: "service_role" | "anon_or_publishable" | "unknown" | "missing";
   warning: string | null;
 } {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  if (url && (!url.startsWith("https://") || url.includes("supabase.com/dashboard"))) {
+    return {
+      keyKind: "unknown",
+      warning:
+        "NEXT_PUBLIC_SUPABASE_URL must be your project API URL (https://<project-ref>.supabase.co), not the Supabase dashboard URL.",
+    };
+  }
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!key) {
     return {
@@ -163,10 +195,11 @@ export async function ensureDatabaseSeeded(): Promise<void> {
 
       const { count, error } = await sb
         .from("users")
-        .select("id", { count: "exact", head: true });
+        .select("id", { count: "exact" })
+        .limit(1);
 
       if (error) {
-        lastSeedError = `users table check failed: ${error.message}`;
+        lastSeedError = `users table check failed: ${formatSupabaseError(error)}`;
         return;
       }
 
@@ -201,7 +234,7 @@ export async function ensureDatabaseSeeded(): Promise<void> {
         { onConflict: "id" }
       );
       if (wingsError) {
-        lastSeedError = `wings seed failed: ${wingsError.message}`;
+        lastSeedError = `wings seed failed: ${formatSupabaseError(wingsError)}`;
         return;
       }
 
@@ -240,7 +273,7 @@ export async function ensureDatabaseSeeded(): Promise<void> {
 
       if (usersError || !insertedUsers || insertedUsers.length === 0) {
         lastSeedError = usersError
-          ? `users seed failed: ${usersError.message}`
+          ? `users seed failed: ${formatSupabaseError(usersError)}`
           : "users upsert returned 0 rows (verify SUPABASE_SERVICE_ROLE_KEY and RLS policies).";
         return;
       }
@@ -1081,7 +1114,8 @@ export async function reviewApplication(input: {
     assignedRole = input.assignedRole || "APPROVED_MEMBER";
     const { count } = await sb
       .from("users")
-      .select("id", { count: "exact", head: true });
+      .select("id", { count: "exact" })
+      .limit(1);
     const seq = 350 + (count || 0) + 1;
     generatedMemberId = `AXN-26-${String(seq).padStart(3, "0")}`;
 
@@ -2724,24 +2758,30 @@ export async function getHealthMetrics(): Promise<{
   const [ev, us, ce, pr, wi] = await Promise.all([
     sb
       .from("events")
-      .select("id", { count: "exact", head: true })
-      .not("status", "in", '("Pending Approval","Rejected")'),
+      .select("id", { count: "exact" })
+      .not("status", "in", '("Pending Approval","Rejected")')
+      .limit(1),
     sb
       .from("users")
-      .select("id", { count: "exact", head: true })
-      .neq("role", "PENDING_APPLICANT"),
-    sb.from("certificates").select("cert_code", { count: "exact", head: true }),
-    sb.from("projects").select("id", { count: "exact", head: true }),
-    sb.from("wings").select("id", { count: "exact", head: true }),
+      .select("id", { count: "exact" })
+      .neq("role", "PENDING_APPLICANT")
+      .limit(1),
+    sb.from("certificates").select("cert_code", { count: "exact" }).limit(1),
+    sb.from("projects").select("id", { count: "exact" }).limit(1),
+    sb.from("wings").select("id", { count: "exact" }).limit(1),
   ]);
 
-  const queryError =
-    us.error?.message ||
-    ev.error?.message ||
-    ce.error?.message ||
-    pr.error?.message ||
-    wi.error?.message ||
-    null;
+  const queryError = us.error
+    ? formatSupabaseError(us.error)
+    : ev.error
+    ? formatSupabaseError(ev.error)
+    : ce.error
+    ? formatSupabaseError(ce.error)
+    : pr.error
+    ? formatSupabaseError(pr.error)
+    : wi.error
+    ? formatSupabaseError(wi.error)
+    : null;
 
   return {
     eventsCount: ev.count || 0,

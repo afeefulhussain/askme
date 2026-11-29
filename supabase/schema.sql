@@ -1,8 +1,6 @@
 -- AXON Web Portal (askme.pk) — Complete Production PostgreSQL / Supabase Migration Schema
 -- Replaces all local/ephemeral storage with persistent PostgreSQL tables, B-tree indexes, RLS & storage buckets.
 
-CREATE EXTENSION IF NOT EXISTS "pgcrypto";
-
 -- 1. wings (The 11 Specialized Directorates)
 CREATE TABLE IF NOT EXISTS public.wings (
   id TEXT PRIMARY KEY,
@@ -339,9 +337,23 @@ CREATE POLICY "Approved events readable" ON public.events FOR SELECT USING (stat
 DROP POLICY IF EXISTS "Certificates verifiable publicly" ON public.certificates;
 CREATE POLICY "Certificates verifiable publicly" ON public.certificates FOR SELECT USING (TRUE);
 
--- Supabase Storage Buckets
-INSERT INTO storage.buckets (id, name, public) VALUES ('avatars', 'avatars', true) ON CONFLICT DO NOTHING;
-INSERT INTO storage.buckets (id, name, public) VALUES ('onboarding-avatars', 'onboarding-avatars', true) ON CONFLICT DO NOTHING;
-INSERT INTO storage.buckets (id, name, public) VALUES ('project-covers', 'project-covers', true) ON CONFLICT DO NOTHING;
-INSERT INTO storage.buckets (id, name, public) VALUES ('event-posters', 'event-posters', true) ON CONFLICT DO NOTHING;
-INSERT INTO storage.buckets (id, name, public) VALUES ('resumes', 'resumes', true) ON CONFLICT DO NOTHING;
+-- Supabase Storage Buckets (safe on Supabase and plain PostgreSQL)
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.tables
+    WHERE table_schema = 'storage' AND table_name = 'buckets'
+  ) THEN
+    INSERT INTO storage.buckets (id, name, public) VALUES
+      ('avatars', 'avatars', true),
+      ('onboarding-avatars', 'onboarding-avatars', true),
+      ('project-covers', 'project-covers', true),
+      ('event-posters', 'event-posters', true),
+      ('resumes', 'resumes', true)
+    ON CONFLICT (id) DO NOTHING;
+  END IF;
+END $$;
+
+-- Ensure Supabase PostgREST reloads newly created tables immediately
+NOTIFY pgrst, 'reload schema';

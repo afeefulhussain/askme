@@ -50,7 +50,7 @@ let cachedAnonClient: SupabaseClient | null = null;
  * Reuses pooled HTTP / PostgREST connections across serverless/Worker invocations.
  */
 export function getSupabaseAdmin(): SupabaseClient | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/, "");
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!url || !serviceKey) return null;
 
@@ -59,6 +59,7 @@ export function getSupabaseAdmin(): SupabaseClient | null {
       auth: { persistSession: false, autoRefreshToken: false },
       db: { schema: "public" },
       global: {
+        fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }),
         headers: { "x-application-name": "axon-askme-cloudflare" },
       },
     });
@@ -67,7 +68,7 @@ export function getSupabaseAdmin(): SupabaseClient | null {
 }
 
 export function getSupabaseAnon(): SupabaseClient | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/, "");
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
   if (!url || !anonKey) return null;
 
@@ -75,6 +76,9 @@ export function getSupabaseAnon(): SupabaseClient | null {
     cachedAnonClient = createClient(url, anonKey, {
       auth: { persistSession: false },
       db: { schema: "public" },
+      global: {
+        fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }),
+      },
     });
   }
   return cachedAnonClient;
