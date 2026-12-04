@@ -11,6 +11,7 @@ export {
   isSuperAdmin,
   canResetPasswords,
   canApproveApplications,
+  canOpenInterviewDesk,
   canCreateEventProposal,
   canApproveEventsAndContent,
   canUploadCertificateCsv,

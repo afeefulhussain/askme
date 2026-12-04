@@ -1,17 +1,9 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  ShieldCheck,
-  ChevronDown,
-  Menu,
-  X,
-  ArrowUpRight,
-  Users,
-  Bell,
-} from "lucide-react";
+import { Menu, X, ArrowUpRight, Bell } from "lucide-react";
 import type { SessionUser, UserFeaturePermissions } from "@/lib/types";
 import { canAccessDashboard, canOpenAdminWorkspace } from "@/lib/rbac";
 import AxonMark from "@/components/AxonMark";
@@ -21,13 +13,11 @@ import ThemeToggle from "@/components/ThemeToggle";
 export default function Navbar() {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [utilitiesOpen, setUtilitiesOpen] = useState(false);
   const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
   const [permissions, setPermissions] = useState<UserFeaturePermissions | null>(
     null
   );
   const [unreadNotifications, setUnreadNotifications] = useState(0);
-  const dropdownRef = useRef<HTMLDivElement>(null);
 
   const fetchSession = useCallback(async () => {
     try {
@@ -68,24 +58,13 @@ export default function Navbar() {
   }, [fetchSession, pathname]);
 
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(e.target as Node)
-      ) {
-        setUtilitiesOpen(false);
-      }
-    };
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setUtilitiesOpen(false);
         setMobileMenuOpen(false);
       }
     };
-    document.addEventListener("mousedown", handleClickOutside);
     document.addEventListener("keydown", handleEscape);
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleEscape);
     };
   }, []);
@@ -132,7 +111,7 @@ export default function Navbar() {
                   : "text-slate-600 dark:text-slate-300 hover:text-ink hover:bg-void-subtle/70"
               }`}
             >
-              11 Directorates
+              Directorates
             </Link>
             <Link
               href="/events"
@@ -164,58 +143,6 @@ export default function Navbar() {
             >
               Research &amp; Blogs
             </Link>
-
-            {/* Clean More Dropdown */}
-            <div className="relative" ref={dropdownRef}>
-              <button
-                type="button"
-                aria-expanded={utilitiesOpen}
-                onClick={() => setUtilitiesOpen((prev) => !prev)}
-                className="px-3 py-1.5 text-[13px] font-medium text-slate-600 dark:text-slate-300 hover:text-ink hover:bg-void-subtle/70 rounded-lg inline-flex items-center gap-1 transition-colors"
-              >
-                <span>More</span>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 transition-transform ${
-                    utilitiesOpen ? "rotate-180" : ""
-                  }`}
-                />
-              </button>
-
-              {utilitiesOpen && (
-                <div className="absolute right-0 mt-2 w-60 rounded-xl bg-void-card border border-void-border p-1.5 text-sm shadow-sm z-50">
-                  <Link
-                    href="/verify"
-                    onClick={() => setUtilitiesOpen(false)}
-                    className="flex items-start gap-2.5 px-3 py-2.5 text-ink hover:bg-void-subtle rounded-lg transition-colors"
-                  >
-                    <ShieldCheck className="w-4 h-4 text-cyan-axon shrink-0 mt-0.5" />
-                    <div>
-                      <div className="font-medium text-[13px] leading-snug">
-                        Verify Credential
-                      </div>
-                      <div className="text-[11px] text-ink-muted">
-                        Certificates &amp; Member IDs
-                      </div>
-                    </div>
-                  </Link>
-                  <Link
-                    href="/talent"
-                    onClick={() => setUtilitiesOpen(false)}
-                    className="flex items-start gap-2.5 px-3 py-2.5 text-ink hover:bg-void-subtle rounded-lg transition-colors"
-                  >
-                    <Users className="w-4 h-4 text-cyan-axon shrink-0 mt-0.5" />
-                    <div>
-                      <div className="font-medium text-[13px] leading-snug">
-                        Talent Directory
-                      </div>
-                      <div className="text-[11px] text-ink-muted">
-                        Verified Member Portfolios
-                      </div>
-                    </div>
-                  </Link>
-                </div>
-              )}
-            </div>
           </nav>
 
           {/* Right Action CTAs + Theme Toggle */}
@@ -302,7 +229,7 @@ export default function Navbar() {
             onClick={() => setMobileMenuOpen(false)}
             className="block py-2 text-ink hover:text-cyan-axon"
           >
-            11 Directorates
+            Directorates
           </Link>
           <Link
             href="/events"
@@ -325,23 +252,6 @@ export default function Navbar() {
           >
             Research &amp; Blogs
           </Link>
-          <Link
-            href="/talent"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block py-2 text-ink hover:text-cyan-axon"
-          >
-            Talent Directory
-          </Link>
-          <div className="pt-2 border-t border-void-border">
-            <Link
-              href="/verify"
-              onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center gap-2 py-2 text-cyan-axon"
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>Verify Credential / Member ID</span>
-            </Link>
-          </div>
           <div className="pt-3">
             {sessionUser && canAccessDashboard(sessionUser.rbacRole) ? (
               <div className="flex flex-col gap-2">

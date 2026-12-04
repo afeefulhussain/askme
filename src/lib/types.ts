@@ -394,6 +394,7 @@ export type SafeSessionMember = Omit<AxonMember, "passwordHash">;
 
 export interface MembershipApplication {
   id: string;
+  applicationCode: string;
   name: string;
   email: string;
   rollNumber?: string;
@@ -410,6 +411,13 @@ export interface MembershipApplication {
   assignedRole?: PortalRole;
   generatedMemberId?: string;
   generatedUsername?: string;
+  interviewDate?: string;
+  interviewStartTime?: string;
+  interviewEndTime?: string;
+  interviewVenue?: string;
+  interviewerName?: string;
+  interviewNotes?: string;
+  interviewInviteSentAt?: string;
   submittedAt: string;
   reviewedAt?: string;
 }

@@ -23,15 +23,18 @@ import {
   Kanban,
   Users,
   CheckCheck,
+  ClipboardCheck,
 } from "lucide-react";
 import { GitHubIcon } from "@/components/BrandIcons";
 import DigitalIdCard from "@/components/DigitalIdCard";
+import InterviewDeskWorkspace from "@/components/InterviewDeskWorkspace";
 import LogoutButton from "@/components/LogoutButton";
 import TaskBoardWorkspace from "@/components/TaskBoardWorkspace";
 import ThemeToggle from "@/components/ThemeToggle";
 import type { ScopedHierarchySummary } from "@/lib/hierarchy";
 import type {
   BlogPost,
+  MembershipApplication,
   NotificationItem,
   OrganizationSettings,
   PortfolioTheme,
@@ -44,6 +47,7 @@ import type {
 import {
   FEATURE_PERMISSION_DEFINITIONS,
   canOpenAdminWorkspace,
+  canOpenInterviewDesk,
   canResetPasswords,
   formatRbacLabel,
   resolveFeaturePermissions,
@@ -52,6 +56,7 @@ import {
 type DashboardTab =
   | "id-card"
   | "tasks"
+  | "interviews"
   | "notifications"
   | "portfolio"
   | "projects"
@@ -66,6 +71,7 @@ interface MemberDashboardClientProps {
   wings: Wing[];
   initialTasks: WingTask[];
   initialNotifications: NotificationItem[];
+  initialInterviewApplications?: MembershipApplication[];
   assignableTargets: SafeSessionMember[];
   hierarchySummary: ScopedHierarchySummary;
   organizationSettings: OrganizationSettings;
@@ -80,6 +86,7 @@ export default function MemberDashboardClient({
   wings,
   initialTasks,
   initialNotifications,
+  initialInterviewApplications = [],
   assignableTargets,
   hierarchySummary,
   organizationSettings,
@@ -229,7 +236,7 @@ export default function MemberDashboardClient({
               href="/wings"
               className="px-5 py-2.5 bg-void-subtle border border-void-border text-ink rounded hover:border-cyan-axon"
             >
-              Browse 11 Wings
+              Browse Directorates
             </Link>
             <Link
               href="/events"
@@ -721,6 +728,15 @@ export default function MemberDashboardClient({
               label: `Task Board (${openTasksCount})`,
               icon: Kanban,
             },
+            ...(canOpenInterviewDesk(member.rbacRole, effectivePermissions)
+              ? [
+                  {
+                    id: "interviews" as const,
+                    label: `Interview Desk (${initialInterviewApplications.length})`,
+                    icon: ClipboardCheck,
+                  },
+                ]
+              : []),
             {
               id: "notifications",
               label: `Notifications${unreadCount > 0 ? ` (${unreadCount})` : ""}`,
@@ -730,7 +746,11 @@ export default function MemberDashboardClient({
             { id: "projects", label: "Submit Project", icon: Code },
             { id: "blogs", label: "Submit Article", icon: FileText },
             { id: "certificates", label: "Credential Vault", icon: Award },
-          ] as const
+          ] as Array<{
+            id: DashboardTab;
+            label: string;
+            icon: React.ComponentType<{ className?: string }>;
+          }>
         ).map((tab) => {
           const Icon = tab.icon;
           return (
@@ -750,6 +770,16 @@ export default function MemberDashboardClient({
           );
         })}
       </div>
+
+      {/* Interview Desk Workspace */}
+      {activeTab === "interviews" &&
+        canOpenInterviewDesk(member.rbacRole, effectivePermissions) && (
+          <InterviewDeskWorkspace
+            currentUser={member}
+            initialApplications={initialInterviewApplications}
+            wings={wings}
+          />
+        )}
 
       {/* Tab 2: Trello-Style Task Board */}
       {activeTab === "tasks" && (

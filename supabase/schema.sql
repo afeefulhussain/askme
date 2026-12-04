@@ -101,6 +101,15 @@ CREATE TABLE IF NOT EXISTS public.applications (
   assigned_role TEXT,
   generated_member_id TEXT,
   generated_username TEXT,
+  application_code TEXT UNIQUE,
+  password_hash TEXT,
+  interview_date TEXT,
+  interview_start_time TEXT,
+  interview_end_time TEXT,
+  interview_venue TEXT,
+  interviewer_name TEXT,
+  interview_notes TEXT,
+  interview_invite_sent_at TIMESTAMPTZ,
   submitted_at TEXT NOT NULL,
   reviewed_at TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -444,6 +453,7 @@ BEGIN
       ('onboarding-avatars', 'onboarding-avatars', true),
       ('project-covers', 'project-covers', true),
       ('event-posters', 'event-posters', true),
+      ('event-galleries', 'event-galleries', true),
       ('resumes', 'resumes', true)
     ON CONFLICT (id) DO NOTHING;
   END IF;

@@ -60,6 +60,7 @@ export default async function MemberDashboardPage({
   const validInitialTabs = new Set([
     "id-card",
     "tasks",
+    "interviews",
     "notifications",
     "portfolio",
     "projects",
@@ -79,6 +80,7 @@ export default async function MemberDashboardPage({
       wings={wings}
       initialTasks={scopedTasks}
       initialNotifications={bundle?.notifications || []}
+      initialInterviewApplications={bundle?.interviewApplications || []}
       assignableTargets={assignableTargets}
       hierarchySummary={hierarchySummary}
       organizationSettings={orgSettings}
@@ -87,6 +89,7 @@ export default async function MemberDashboardPage({
           ? (tabParam as
               | "id-card"
               | "tasks"
+              | "interviews"
               | "notifications"
               | "portfolio"
               | "projects"

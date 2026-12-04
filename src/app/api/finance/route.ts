@@ -6,6 +6,7 @@ import {
 } from "@/lib/auth";
 import {
   createFinanceRecord,
+  deleteFinanceRecord,
   getFinanceAndAuditData,
   moderateFinanceRecord,
 } from "@/lib/db";
@@ -36,14 +37,11 @@ export async function GET() {
 export async function PATCH(req: NextRequest) {
   try {
     const ctx = await getAuthenticatedContext();
-    if (
-      !ctx ||
-      !canViewFinanceAndAudit(ctx.member.rbacRole, ctx.permissions)
-    ) {
+    if (!ctx || !canModifyFinanceLedger(ctx.member.rbacRole)) {
       return NextResponse.json(
         {
           error:
-            "Unauthorized: Finance audit permission is disabled for this account.",
+            "Forbidden: Only SUPER_ADMIN may edit or moderate finance ledger records.",
         },
         { status: 403 }
       );
@@ -64,7 +62,14 @@ export async function PATCH(req: NextRequest) {
 
     const updated = await moderateFinanceRecord(
       parsed.data.id,
-      parsed.data.status,
+      {
+        status: parsed.data.status,
+        title: parsed.data.title,
+        wingId: parsed.data.wingId,
+        category: parsed.data.category,
+        amountPkr: parsed.data.amountPkr,
+        date: parsed.data.date,
+      },
       session.name,
       session.rbacRole
     );
@@ -118,12 +123,46 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function DELETE() {
-  return NextResponse.json(
-    {
-      error:
-        "Forbidden: Finance ledger records are immutable and cannot be deleted.",
-    },
-    { status: 403 }
-  );
+export async function DELETE(req: NextRequest) {
+  try {
+    const ctx = await getAuthenticatedContext();
+    if (!ctx || !canModifyFinanceLedger(ctx.member.rbacRole)) {
+      return NextResponse.json(
+        {
+          error:
+            "Forbidden: Non-super-admin accounts cannot delete finance ledger entries.",
+        },
+        { status: 403 }
+      );
+    }
+
+    const queryId = req.nextUrl.searchParams.get("id")?.trim();
+    const body = !queryId
+      ? ((await req.json().catch(() => null)) as { id?: string } | null)
+      : null;
+    const id = queryId || body?.id?.trim();
+
+    if (!id) {
+      return NextResponse.json(
+        { error: "Finance record id is required." },
+        { status: 400 }
+      );
+    }
+
+    const deleted = await deleteFinanceRecord(
+      id,
+      ctx.member.name,
+      ctx.member.rbacRole
+    );
+    if (!deleted) {
+      return NextResponse.json(
+        { error: "Finance record not found." },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({ deleted: true, id });
+  } catch (err) {
+    return handleApiError(err, "Failed to delete finance record.");
+  }
 }

@@ -221,6 +221,14 @@ export function canApproveApplications(
   return permissions ? permissions.can_approve_members : role === "SUPER_ADMIN";
 }
 
+export function canOpenInterviewDesk(
+  role: PortalRole,
+  permissions?: UserFeaturePermissions | null
+): boolean {
+  if (role === "SUPER_ADMIN" || role === "CORE_LEAD") return true;
+  return Boolean(permissions?.can_approve_members);
+}
+
 export function canCreateEventProposal(
   role: PortalRole,
   permissions?: UserFeaturePermissions | null

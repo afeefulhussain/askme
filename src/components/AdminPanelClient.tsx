@@ -25,6 +25,9 @@ import {
   RefreshCw,
   Eye,
   EyeOff,
+  Trash2,
+  Pencil,
+  X,
 } from "lucide-react";
 import AdminGovernancePanel from "@/components/AdminGovernancePanel";
 import LogoutButton from "@/components/LogoutButton";
@@ -195,6 +198,7 @@ export default function AdminPanelClient({
   );
   const [evtPosterImage, setEvtPosterImage] = useState("/assets/poster-launch.png");
   const [evtGalleryUrls, setEvtGalleryUrls] = useState("");
+  const [uploadingGallery, setUploadingGallery] = useState(false);
   const [evtExternalUrl, setEvtExternalUrl] = useState("");
   const [evtScheduleInput, setEvtScheduleInput] = useState(
     "18:00 PKT | Opening Briefing & Architecture | " + sessionUser.name
@@ -261,6 +265,15 @@ export default function AdminPanelClient({
   const [finBusy, setFinBusy] = useState(false);
   const [finNotice, setFinNotice] = useState<string | null>(null);
   const [finError, setFinError] = useState<string | null>(null);
+  const [editingFinId, setEditingFinId] = useState<string | null>(null);
+  const [editFinTitle, setEditFinTitle] = useState("");
+  const [editFinWing, setEditFinWing] = useState("");
+  const [editFinCategory, setEditFinCategory] =
+    useState<FinanceRecord["category"]>("Budget Allocation");
+  const [editFinAmountPkr, setEditFinAmountPkr] = useState("");
+  const [editFinDate, setEditFinDate] = useState("");
+  const [editFinStatus, setEditFinStatus] =
+    useState<FinanceRecord["status"]>("Pending Audit");
 
   // Password Governance (SUPER_ADMIN Only)
   const [userSearch, setUserSearch] = useState("");
@@ -410,6 +423,44 @@ export default function AdminPanelClient({
       }
     } finally {
       actionLockRef.current = false;
+    }
+  };
+
+  const handleUploadEventGallery = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setUploadingGallery(true);
+    setEvtError(null);
+    const uploaded: string[] = [];
+    try {
+      const batch = Array.from(files).slice(0, 12);
+      for (const file of batch) {
+        const fd = new FormData();
+        fd.append("bucket", "event-galleries");
+        fd.append("file", file);
+        const res = await fetch("/api/upload", {
+          method: "POST",
+          body: fd,
+        });
+        const data = (await res.json()) as { url?: string; error?: string };
+        if (res.ok && data.url) {
+          uploaded.push(data.url);
+        } else {
+          setEvtError(data.error || `Failed uploading ${file.name}`);
+        }
+      }
+      if (uploaded.length > 0) {
+        setEvtGalleryUrls((prev) => {
+          const existing = prev
+            .split(/[\n,]+/)
+            .map((u) => u.trim())
+            .filter(Boolean);
+          return Array.from(new Set([...existing, ...uploaded])).join("\n");
+        });
+      }
+    } catch {
+      setEvtError("Network error uploading event gallery photos.");
+    } finally {
+      setUploadingGallery(false);
     }
   };
 
@@ -726,6 +777,7 @@ export default function AdminPanelClient({
     id: string,
     status: FinanceRecord["status"]
   ) => {
+    if (sessionUser.rbacRole !== "SUPER_ADMIN") return;
     const res = await fetch("/api/finance", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -736,6 +788,78 @@ export default function AdminPanelClient({
       setFinanceList((prev) =>
         prev.map((item) => (item.id === id ? data.record : item))
       );
+    }
+  };
+
+  const startEditFinance = (rec: FinanceRecord) => {
+    setEditingFinId(rec.id);
+    setEditFinTitle(rec.title);
+    setEditFinWing(rec.wingId);
+    setEditFinCategory(rec.category);
+    setEditFinAmountPkr(String(rec.amountPkr));
+    setEditFinDate(rec.date);
+    setEditFinStatus(rec.status);
+    setFinError(null);
+    setFinNotice(null);
+  };
+
+  const handleSaveFinanceEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (sessionUser.rbacRole !== "SUPER_ADMIN" || !editingFinId) return;
+    setFinBusy(true);
+    setFinError(null);
+    try {
+      const res = await fetch("/api/finance", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editingFinId,
+          title: editFinTitle.trim(),
+          wingId: editFinWing,
+          category: editFinCategory,
+          amountPkr: Number(editFinAmountPkr),
+          date: editFinDate.trim(),
+          status: editFinStatus,
+        }),
+      });
+      const data = (await res.json()) as {
+        record?: FinanceRecord;
+        error?: string;
+      };
+      if (!res.ok || !data.record) {
+        setFinError(data.error || "Failed to update finance entry.");
+        return;
+      }
+      setFinanceList((prev) =>
+        prev.map((item) => (item.id === editingFinId ? data.record! : item))
+      );
+      setEditingFinId(null);
+      setFinNotice(`Updated finance record "${data.record.title}".`);
+    } finally {
+      setFinBusy(false);
+    }
+  };
+
+  const handleDeleteFinance = async (rec: FinanceRecord) => {
+    if (sessionUser.rbacRole !== "SUPER_ADMIN") return;
+    if (!window.confirm(`Delete finance entry "${rec.title}" (PKR ${rec.amountPkr.toLocaleString()})?`)) {
+      return;
+    }
+    setFinBusy(true);
+    setFinError(null);
+    try {
+      const res = await fetch(`/api/finance?id=${encodeURIComponent(rec.id)}`, {
+        method: "DELETE",
+      });
+      const data = (await res.json()) as { deleted?: boolean; error?: string };
+      if (!res.ok || !data.deleted) {
+        setFinError(data.error || "Failed to delete finance record.");
+        return;
+      }
+      setFinanceList((prev) => prev.filter((item) => item.id !== rec.id));
+      setFinNotice(`Deleted finance entry "${rec.title}".`);
+    } finally {
+      setFinBusy(false);
     }
   };
 
@@ -1356,17 +1480,71 @@ export default function AdminPanelClient({
                   <option value="/assets/poster-hardware.png">Hardware / RTL Plate</option>
                 </select>
               </div>
-              <div>
-                <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
-                  Gallery Photo URLs (comma or newline separated, optional)
-                </label>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-slate-700 dark:text-slate-300 uppercase text-[10px]">
+                    Event Photo Gallery (Upload Images or Paste URLs)
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-cyan-axon/15 border border-cyan-axon/40 text-cyan-axon text-[10px] font-bold cursor-pointer hover:bg-cyan-axon/25">
+                    <Upload className="w-3 h-3" />
+                    <span>{uploadingGallery ? "Uploading..." : "Upload Photos"}</span>
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/png,image/jpeg,image/webp"
+                      className="sr-only"
+                      disabled={uploadingGallery}
+                      onChange={(e) => {
+                        void handleUploadEventGallery(e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                </div>
                 <textarea
                   rows={2}
                   value={evtGalleryUrls}
                   onChange={(e) => setEvtGalleryUrls(e.target.value)}
-                  placeholder="/assets/poster-systems.png, https://..."
+                  placeholder="https://... (comma or newline separated)"
                   className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
                 />
+                {evtGalleryUrls.trim() && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {evtGalleryUrls
+                      .split(/[\n,]+/)
+                      .map((u) => u.trim())
+                      .filter(Boolean)
+                      .map((url) => (
+                        <div
+                          key={url}
+                          className="relative w-14 h-14 rounded border border-void-border overflow-hidden bg-void-subtle group"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={url}
+                            alt="Gallery preview"
+                            className="w-full h-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            aria-label="Remove photo"
+                            onClick={() =>
+                              setEvtGalleryUrls((prev) =>
+                                prev
+                                  .split(/[\n,]+/)
+                                  .map((item) => item.trim())
+                                  .filter((item) => item && item !== url)
+                                  .join("\n")
+                              )
+                            }
+                            className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/80 text-white flex items-center justify-center opacity-80 hover:opacity-100"
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                )}
               </div>
 
               <div>
@@ -2054,47 +2232,156 @@ export default function AdminPanelClient({
               </form>
             ) : (
               <div className="p-3 rounded-lg bg-void-subtle border border-void-border font-mono text-[11px] text-slate-600 dark:text-slate-400">
-                Audit Read/Verify Mode: Finance entries cannot be added or
-                deleted by Auditor or Advisor accounts. You may review records
-                and update verification status below.
+                Read-Only Finance Ledger: Only SUPER_ADMIN accounts may add,
+                edit, or delete finance ledger entries.
               </div>
             )}
-            {financeList.map((f) => (
-              <div
-                key={f.id}
-                className="p-4 rounded-xl bg-void-card border border-void-border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div>
-                  <div className="text-[10px] text-cyan-axon uppercase">
-                    {f.category} • {f.wingId}
+            {financeList.map((f) =>
+              editingFinId === f.id && sessionUser.rbacRole === "SUPER_ADMIN" ? (
+                <form
+                  key={f.id}
+                  onSubmit={handleSaveFinanceEdit}
+                  className="p-4 rounded-xl bg-void-card border border-cyan-axon/50 space-y-3 font-mono text-xs"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      required
+                      value={editFinTitle}
+                      onChange={(e) => setEditFinTitle(e.target.value)}
+                      placeholder="Ledger entry title"
+                      className="sm:col-span-2 bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
+                    />
+                    <select
+                      value={editFinWing}
+                      onChange={(e) => setEditFinWing(e.target.value)}
+                      className="bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
+                    >
+                      <option value="core">Executive Core</option>
+                      {allWings.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={editFinCategory}
+                      onChange={(e) =>
+                        setEditFinCategory(
+                          e.target.value as FinanceRecord["category"]
+                        )
+                      }
+                      className="bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
+                    >
+                      <option value="Budget Allocation">Budget Allocation</option>
+                      <option value="Sponsorship">Sponsorship</option>
+                      <option value="Expense">Expense</option>
+                    </select>
+                    <input
+                      required
+                      type="number"
+                      min={0}
+                      value={editFinAmountPkr}
+                      onChange={(e) => setEditFinAmountPkr(e.target.value)}
+                      className="bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
+                    />
+                    <input
+                      value={editFinDate}
+                      onChange={(e) => setEditFinDate(e.target.value)}
+                      placeholder="YYYY-MM-DD"
+                      className="bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
+                    />
+                    <select
+                      value={editFinStatus}
+                      onChange={(e) =>
+                        setEditFinStatus(
+                          e.target.value as FinanceRecord["status"]
+                        )
+                      }
+                      className="sm:col-span-2 bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
+                    >
+                      <option value="Pending Audit">Pending Audit</option>
+                      <option value="Approved">Approved</option>
+                      <option value="Settled">Settled</option>
+                    </select>
                   </div>
-                  <div className="font-bold text-ink font-sans text-sm">
-                    {f.title}
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingFinId(null)}
+                      className="px-3 py-1.5 rounded bg-void-subtle border border-void-border text-ink"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={finBusy}
+                      className="px-3 py-1.5 rounded bg-cyan-axon text-white dark:text-[#07090E] font-bold disabled:opacity-60"
+                    >
+                      Save Entry
+                    </button>
                   </div>
-                  <div className="text-[10px] text-ink-muted">{f.date}</div>
+                </form>
+              ) : (
+                <div
+                  key={f.id}
+                  className="p-4 rounded-xl bg-void-card border border-void-border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="text-[10px] text-cyan-axon uppercase">
+                      {f.category} • {f.wingId}
+                    </div>
+                    <div className="font-bold text-ink font-sans text-sm">
+                      {f.title}
+                    </div>
+                    <div className="text-[10px] text-ink-muted">{f.date}</div>
+                  </div>
+                  <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2">
+                    <div className="text-base font-bold text-ink">
+                      PKR {f.amountPkr.toLocaleString()}
+                    </div>
+                    {sessionUser.rbacRole === "SUPER_ADMIN" ? (
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          aria-label={`Audit status for ${f.title}`}
+                          value={f.status}
+                          onChange={(e) =>
+                            void handleModerateFinance(
+                              f.id,
+                              e.target.value as FinanceRecord["status"]
+                            )
+                          }
+                          className="bg-void-400 border border-void-border rounded px-2 py-1 text-[10px] text-circuit-green"
+                        >
+                          <option value="Pending Audit">Pending Audit</option>
+                          <option value="Approved">Approved</option>
+                          <option value="Settled">Settled</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => startEditFinance(f)}
+                          aria-label={`Edit ${f.title}`}
+                          className="p-1.5 rounded bg-void-subtle border border-void-border text-ink hover:border-cyan-axon"
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteFinance(f)}
+                          aria-label={`Delete ${f.title}`}
+                          className="p-1.5 rounded bg-red-500/10 border border-red-500/40 text-red-500 hover:bg-red-500/20"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="px-2.5 py-1 rounded bg-void-subtle border border-void-border text-[10px] font-mono text-circuit-green">
+                        {f.status}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2">
-                  <div className="text-base font-bold text-ink">
-                    PKR {f.amountPkr.toLocaleString()}
-                  </div>
-                  <select
-                    aria-label={`Audit status for ${f.title}`}
-                    value={f.status}
-                    onChange={(e) =>
-                      void handleModerateFinance(
-                        f.id,
-                        e.target.value as FinanceRecord["status"]
-                      )
-                    }
-                    className="bg-void-400 border border-void-border rounded px-2.5 py-1 text-[10px] text-circuit-green"
-                  >
-                    <option value="Pending Audit">Pending Audit</option>
-                    <option value="Approved">Approved</option>
-                    <option value="Settled">Settled</option>
-                  </select>
-                </div>
-              </div>
-            ))}
+              )
+            )}
           </div>
 
           <div className="space-y-3">

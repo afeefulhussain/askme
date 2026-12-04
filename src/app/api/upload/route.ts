@@ -11,6 +11,7 @@ const ALLOWED_BUCKETS = new Set([
   "project-covers",
   "resumes",
   "event-posters",
+  "event-galleries",
   "onboarding-avatars",
 ]);
 const IMAGE_TYPES = new Set([
@@ -109,7 +110,8 @@ export async function POST(req: NextRequest) {
 
     const ownerPrefix = session?.username || "applicant";
     const ext = getSafeExtension(file.type, file.name);
-    const filename = `${ownerPrefix}-${Date.now()}${ext}`;
+    const rand = Math.random().toString(36).slice(2, 6);
+    const filename = `${ownerPrefix}-${Date.now()}-${rand}${ext}`;
     const storagePath = `${ownerPrefix}/${filename}`;
     const buffer = await file.arrayBuffer();
 
@@ -129,6 +131,25 @@ export async function POST(req: NextRequest) {
           { url: data.publicUrl, bucket, storage: "supabase" },
           { status: 201 }
         );
+      }
+
+      if (bucket === "event-galleries") {
+        const fallbackPath = `galleries/${storagePath}`;
+        const { error: fallbackErr } = await sb.storage
+          .from("event-posters")
+          .upload(fallbackPath, buffer, {
+            contentType: file.type,
+            upsert: true,
+          });
+        if (!fallbackErr) {
+          const { data } = sb.storage
+            .from("event-posters")
+            .getPublicUrl(fallbackPath);
+          return NextResponse.json(
+            { url: data.publicUrl, bucket: "event-posters", storage: "supabase" },
+            { status: 201 }
+          );
+        }
       }
       console.error("[AXON SUPABASE STORAGE ERROR]", error.message);
     }

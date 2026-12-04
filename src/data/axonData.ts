@@ -1266,6 +1266,7 @@ export const CERTIFICATES_DATABASE: VerifiedCertificate[] = [
 export const INITIAL_APPLICATIONS: MembershipApplication[] = [
   {
     id: "app-101",
+    applicationCode: "AXN-INT-101A",
     name: "Daniyal Tariq",
     email: "daniyal@uet.edu.pk",
     university: "IMAC, UET Lahore (Founding Chapter)",
@@ -1279,6 +1280,7 @@ export const INITIAL_APPLICATIONS: MembershipApplication[] = [
   },
   {
     id: "app-102",
+    applicationCode: "AXN-INT-102B",
     name: "Zoya Fatima",
     email: "zoya@fast.edu.pk",
     university: "FAST-NUCES Lahore (Incubating Node)",

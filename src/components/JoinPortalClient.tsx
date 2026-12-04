@@ -52,6 +52,8 @@ export default function JoinPortalClient({
     avatarUrl: "",
     skillsInput: "",
     statement: "",
+    password: "",
+    confirmPassword: "",
   });
 
   const handlePhotoUpload = async (file: File | undefined) => {
@@ -84,6 +86,16 @@ export default function JoinPortalClient({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitLockRef.current) return;
+
+    if (formData.password.length < 8) {
+      setError("Portal password must be at least 8 characters.");
+      return;
+    }
+    if (formData.password !== formData.confirmPassword) {
+      setError("Password and Confirm Password do not match.");
+      return;
+    }
+
     submitLockRef.current = true;
     setSubmitting(true);
     setError(null);
@@ -117,23 +129,29 @@ export default function JoinPortalClient({
   };
 
   if (submittedApp) {
+    const interviewCode =
+      submittedApp.applicationCode ||
+      `AXN-INT-${submittedApp.id.slice(-4).toUpperCase()}`;
     return (
       <div className="p-10 rounded-2xl bg-void-card border border-circuit-green/50 text-center">
         <div className="w-12 h-12 rounded-full bg-circuit-green/15 border border-circuit-green text-circuit-green flex items-center justify-center mx-auto mb-4">
           <CheckCircle2 className="w-6 h-6" />
         </div>
-        <div className="font-mono text-xs text-cyan-axon mb-2">
-          APPLICATION REFERENCE: {submittedApp.id.toUpperCase()} {"//"} STATUS: PENDING SUPER ADMIN REVIEW
+        <div className="font-mono text-xs text-cyan-axon mb-3">
+          INTERVIEW ID: <span className="font-bold">{interviewCode}</span> {"//"} STATUS: PENDING COUNCIL REVIEW
+        </div>
+        <div className="inline-block px-5 py-2.5 mb-5 rounded-lg bg-void-subtle border border-cyan-axon/40 font-mono text-base font-bold text-ink tracking-wider">
+          {interviewCode}
         </div>
         <h2 className="font-serif text-2xl sm:text-3xl font-bold text-ink mb-2">
-          Onboarding Package Routed to Super Admin
+          Onboarding Package Routed to Executive Council
         </h2>
         <p className="text-sm font-sans text-slate-700 dark:text-slate-300 max-w-lg mx-auto mb-6 leading-relaxed">
           Thank you, <strong className="text-ink">{submittedApp.name}</strong>.
-          Your complete profile package for{" "}
+          Your profile package for{" "}
           <strong className="text-cyan-axon">{submittedApp.roleType}</strong>{" "}
-          is now queued in the AXON President (SUPER_ADMIN) review console for official wing and role appointment. Upon approval, your{" "}
-          <code className="text-cyan-axon font-mono">/portfolio/[slug]</code>, Digital Member ID card, and credentials activate immediately.
+          is queued with Interview ID <code className="text-cyan-axon font-mono">{interviewCode}</code>. Keep this ID ready for your induction interview—once inducted, your{" "}
+          <code className="text-cyan-axon font-mono">/portfolio/[slug]</code>, Digital ID, and the password you set activate immediately.
         </p>
         <div className="inline-flex flex-wrap justify-center gap-4 font-mono text-xs">
           <Link
@@ -446,6 +464,53 @@ export default function JoinPortalClient({
             placeholder="Describe your projects, academic interests, and technical goals..."
             className="w-full bg-void-400 border border-void-border rounded px-4 py-3 text-ink placeholder-slate-500 focus:outline-none focus:border-cyan-axon text-xs font-sans"
           />
+        </div>
+      </div>
+
+      {/* Section 3: Portal Password */}
+      <div className="p-8 rounded-xl bg-void-card border border-void-border space-y-6">
+        <div className="text-xs font-mono uppercase text-ink-muted border-b border-void-border pb-2">
+          03 // Portal Account Security Password
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 font-mono text-xs">
+          <div>
+            <label htmlFor="join-password" className="block text-slate-700 dark:text-slate-300 mb-2">
+              CREATE PORTAL PASSWORD (MIN 8 CHARS) *
+            </label>
+            <input
+              id="join-password"
+              type="password"
+              required
+              minLength={8}
+              maxLength={128}
+              autoComplete="new-password"
+              value={formData.password}
+              onChange={(e) =>
+                setFormData({ ...formData, password: e.target.value })
+              }
+              placeholder="Minimum 8 characters"
+              className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon"
+            />
+          </div>
+          <div>
+            <label htmlFor="join-confirm-password" className="block text-slate-700 dark:text-slate-300 mb-2">
+              CONFIRM PASSWORD *
+            </label>
+            <input
+              id="join-confirm-password"
+              type="password"
+              required
+              minLength={8}
+              maxLength={128}
+              autoComplete="new-password"
+              value={formData.confirmPassword}
+              onChange={(e) =>
+                setFormData({ ...formData, confirmPassword: e.target.value })
+              }
+              placeholder="Re-enter password"
+              className="w-full bg-void-400 border border-void-border rounded px-4 py-2.5 text-ink focus:outline-none focus:border-cyan-axon"
+            />
+          </div>
         </div>
       </div>
 

@@ -111,6 +111,7 @@ export async function POST(req: NextRequest) {
     const app = await createApplication({
       name: d.name,
       email: d.email,
+      password: d.password,
       rollNumber: d.rollNumber,
       department: d.department,
       university: d.university,
@@ -124,12 +125,13 @@ export async function POST(req: NextRequest) {
     });
 
     await enqueueEmailDispatchJob(
-      `Application confirmation -> ${app.email} (${app.id})`,
+      `Application confirmation -> ${app.email} (${app.applicationCode || app.id})`,
       () =>
         sendApplicationReceivedEmail({
           email: app.email,
           name: app.name,
           applicationId: app.id,
+          applicationCode: app.applicationCode,
           wingName: app.preferredWing,
           roleType: app.roleType,
         })

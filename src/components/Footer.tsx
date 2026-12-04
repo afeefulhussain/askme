@@ -5,7 +5,19 @@ import AxonMark from "@/components/AxonMark";
 import { LinkedInIcon, InstagramIcon } from "@/components/BrandIcons";
 import { AXON_ORG_METADATA, WINGS } from "@/data/axonData";
 
-export default function Footer() {
+export interface FooterWingSummary {
+  id: string;
+  slug: string;
+  name: string;
+  code: string;
+}
+
+export default function Footer({
+  wings = WINGS,
+}: {
+  wings?: FooterWingSummary[];
+}) {
+  const activeWings = wings.length > 0 ? wings : WINGS;
   return (
     <footer className="border-t border-void-border bg-void-500 text-ink-muted font-sans text-xs no-print">
       {/* Top Banner */}
@@ -29,7 +41,7 @@ export default function Footer() {
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-circuit-green"></span>
               <span className="text-slate-700 dark:text-slate-300">
-                11 DIRECTORATES OPERATIONAL
+                {activeWings.length} DIRECTORATES OPERATIONAL
               </span>
             </div>
           </div>
@@ -84,7 +96,7 @@ export default function Footer() {
                 href="/wings"
                 className="hover:text-ink transition-colors"
               >
-                11 Operational Directorates
+                Operational Directorates
               </Link>
             </li>
             <li>
@@ -113,14 +125,6 @@ export default function Footer() {
             </li>
             <li>
               <Link
-                href="/talent"
-                className="hover:text-ink transition-colors"
-              >
-                Recruiter Talent Directory
-              </Link>
-            </li>
-            <li>
-              <Link
                 href="/join"
                 className="text-cyan-axon hover:underline inline-flex items-center gap-1"
               >
@@ -136,7 +140,7 @@ export default function Footer() {
             Directorate Wings
           </div>
           <ul className="space-y-1.5 text-xs text-ink-muted">
-            {WINGS.slice(0, 6).map((wing) => (
+            {activeWings.slice(0, 6).map((wing) => (
               <li key={wing.id}>
                 <Link
                   href={`/wings/${wing.slug}`}
@@ -144,7 +148,7 @@ export default function Footer() {
                 >
                   <span>{wing.name}</span>
                   <span className="font-mono text-[10px] text-ink-muted">
-                    {wing.code.split("/")[1]}
+                    {wing.code.includes("/") ? wing.code.split("/")[1] : wing.code}
                   </span>
                 </Link>
               </li>
@@ -154,7 +158,7 @@ export default function Footer() {
                 href="/wings"
                 className="text-cyan-axon hover:underline text-[11px] block pt-1"
               >
-                + View all 11 directorates
+                + View all directorates
               </Link>
             </li>
           </ul>

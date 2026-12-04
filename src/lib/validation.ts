@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 export const passwordLoginSchema = z.object({
-  email: z.string().trim().email("Enter a valid @askme.pk or registered email."),
+  email: z
+    .string()
+    .trim()
+    .min(2, "Enter your registered email or username.")
+    .max(160),
   password: z.string().min(6, "Password must be at least 6 characters.").max(128),
 });
 
@@ -54,7 +58,22 @@ export const applicationSchema = z.object({
     .trim()
     .min(10, "Technical bio / statement must be at least 10 characters.")
     .max(2000),
-});
+  password: z
+    .string()
+    .min(8, "Portal password must be at least 8 characters.")
+    .max(128)
+    .optional(),
+  confirmPassword: z.string().max(128).optional(),
+}).refine(
+  (data) =>
+    data.password === undefined ||
+    data.confirmPassword === undefined ||
+    data.password === data.confirmPassword,
+  {
+    message: "Password and Confirm Password must match.",
+    path: ["confirmPassword"],
+  }
+);
 
 export const applicationReviewSchema = z.object({
   id: z.string().trim().min(1),
@@ -333,22 +352,46 @@ export const memberGovernanceUpdateSchema = z.object({
 export const directorateUpsertSchema = z.object({
   id: z.string().trim().min(2).max(80).optional(),
   name: z.string().trim().min(2).max(120),
-  directorate: z.string().trim().min(3).max(160),
-  code: z.string().trim().min(2).max(40),
+  directorate: z.string().trim().max(160).optional().default(""),
+  code: z.string().trim().max(40).optional().default(""),
   leadUsername: z.string().trim().max(80).optional().default(""),
   coLeadUsername: z.string().trim().max(80).optional().default(""),
   reportsToUsername: z.string().trim().max(80).optional().default(""),
-  tagline: z.string().trim().min(4).max(300),
-  mandate: z.string().trim().min(10).max(1200),
+  tagline: z.string().trim().max(300).optional().default(""),
+  mandate: z.string().trim().max(1200).optional().default(""),
   focus: z.array(z.string().trim().min(1).max(80)).max(15).optional().default([]),
   tools: z.array(z.string().trim().min(1).max(80)).max(15).optional().default([]),
   status: z.enum(["Active", "Incubating", "Expanding", "Archived"]).default("Active"),
   initiativesCount: z.number().int().min(0).max(500).optional().default(0),
 });
 
+export const interviewScheduleUpdateSchema = z.object({
+  id: z.string().trim().min(1),
+  preferredWing: z.string().trim().min(2).max(80).optional(),
+  interviewDate: z.string().trim().max(40).optional().default(""),
+  interviewStartTime: z.string().trim().max(20).optional().default(""),
+  interviewEndTime: z.string().trim().max(20).optional().default(""),
+  interviewVenue: z.string().trim().max(300).optional().default(""),
+  interviewerName: z.string().trim().max(120).optional().default(""),
+  interviewNotes: z.string().trim().max(2000).optional().default(""),
+});
+
+export const interviewInviteSchema = z.object({
+  ids: z.array(z.string().trim().min(1)).min(1).max(100),
+});
+
 export const financeModerationSchema = z.object({
   id: z.string().trim().min(1),
-  status: z.enum(["Approved", "Pending Audit", "Settled"]),
+  status: z.enum(["Approved", "Pending Audit", "Settled"]).optional(),
+  title: z.string().trim().min(3).max(180).optional(),
+  wingId: z.string().trim().min(1).optional(),
+  category: z.enum(["Budget Allocation", "Sponsorship", "Expense"]).optional(),
+  amountPkr: z.number().int().min(0).max(100000000).optional(),
+  date: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD date format.")
+    .optional(),
 });
 
 export const financeCreateSchema = z.object({
@@ -356,6 +399,7 @@ export const financeCreateSchema = z.object({
   wingId: z.string().trim().min(1),
   category: z.enum(["Budget Allocation", "Sponsorship", "Expense"]),
   amountPkr: z.number().int().min(1).max(100000000),
+  status: z.enum(["Approved", "Pending Audit", "Settled"]).optional(),
   date: z
     .string()
     .trim()

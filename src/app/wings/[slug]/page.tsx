@@ -72,7 +72,7 @@ export default async function WingDetailPage({ params }: PageProps) {
         className="inline-flex items-center gap-2 text-xs font-mono text-ink-muted hover:text-cyan-axon mb-8"
       >
         <ArrowLeft className="w-3.5 h-3.5" />
-        <span>Return to 11 Directorates Index</span>
+        <span>Return to Directorates Index</span>
       </Link>
 
       <div className="border-b border-void-border pb-8 mb-10">

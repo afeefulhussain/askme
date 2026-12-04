@@ -44,6 +44,7 @@ import { deriveInitialPassword, hashPassword } from "@/lib/auth";
 import {
   DEFAULT_ORGANIZATION_SETTINGS,
   DEFAULT_ROLE_TITLES,
+  canOpenInterviewDesk,
   normalizeTaskStatus,
   resolveFeaturePermissions,
   sanitizePublicMember,
@@ -449,6 +450,7 @@ export async function ensureDatabaseSeeded(): Promise<void> {
         sb.from("applications").upsert(
           INITIAL_APPLICATIONS.map((a) => ({
             id: a.id,
+            application_code: a.applicationCode,
             name: a.name,
             email: a.email,
             roll_number: a.rollNumber || null,
@@ -780,8 +782,12 @@ function mapCertRow(r: Record<string, unknown>): VerifiedCertificate {
 }
 
 function mapAppRow(r: Record<string, unknown>): MembershipApplication {
+  const idStr = String(r.id);
   return {
-    id: String(r.id),
+    id: idStr,
+    applicationCode: r.application_code
+      ? String(r.application_code)
+      : `AXN-INT-${idStr.slice(-4).toUpperCase()}`,
     name: String(r.name),
     email: String(r.email),
     rollNumber: r.roll_number ? String(r.roll_number) : undefined,
@@ -801,6 +807,21 @@ function mapAppRow(r: Record<string, unknown>): MembershipApplication {
       : undefined,
     generatedUsername: r.generated_username
       ? String(r.generated_username)
+      : undefined,
+    interviewDate: r.interview_date ? String(r.interview_date) : undefined,
+    interviewStartTime: r.interview_start_time
+      ? String(r.interview_start_time)
+      : undefined,
+    interviewEndTime: r.interview_end_time
+      ? String(r.interview_end_time)
+      : undefined,
+    interviewVenue: r.interview_venue ? String(r.interview_venue) : undefined,
+    interviewerName: r.interviewer_name
+      ? String(r.interviewer_name)
+      : undefined,
+    interviewNotes: r.interview_notes ? String(r.interview_notes) : undefined,
+    interviewInviteSentAt: r.interview_invite_sent_at
+      ? String(r.interview_invite_sent_at)
       : undefined,
     submittedAt: String(r.submitted_at),
     reviewedAt: r.reviewed_at ? String(r.reviewed_at) : undefined,
@@ -982,10 +1003,11 @@ export async function getMemberByUsername(
 }
 
 export async function findMemberByEmail(
-  email: string,
+  emailOrUsername: string,
   includePasswordHash = false
 ): Promise<AxonMember | null> {
-  const cleanEmail = email.trim().toLowerCase();
+  const cleanIdentifier = emailOrUsername.trim().toLowerCase().replace(/^@/, "");
+  if (!cleanIdentifier) return null;
   const sb = requireAdminClient();
   await ensureDatabaseSeeded();
 
@@ -995,10 +1017,11 @@ export async function findMemberByEmail(
       : DB_PROJECTIONS.USER_SAFE
   ) as string;
 
+  const isEmailLookup = cleanIdentifier.includes("@");
   const { data: userRow } = await sb
     .from("users")
     .select(userProjection)
-    .ilike("email", cleanEmail)
+    .ilike(isEmailLookup ? "email" : "username", cleanIdentifier)
     .maybeSingle();
 
   if (userRow) {
@@ -1015,10 +1038,12 @@ export async function findMemberByEmail(
     );
   }
 
+  if (!isEmailLookup) return null;
+
   const { data: pendingApp } = await sb
     .from("applications")
     .select(DB_PROJECTIONS.APPLICATION)
-    .ilike("email", cleanEmail)
+    .ilike("email", cleanIdentifier)
     .eq("status", "Pending")
     .maybeSingle();
 
@@ -1137,9 +1162,20 @@ export async function getAllSessionMembers(): Promise<SafeSessionMember[]> {
 /* Onboarding Applications                                                    */
 /* -------------------------------------------------------------------------- */
 
+const APP_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function buildCandidateApplicationCode(): string {
+  let code = "";
+  for (let i = 0; i < 4; i++) {
+    code += APP_CODE_ALPHABET[crypto.randomInt(0, APP_CODE_ALPHABET.length)];
+  }
+  return `AXN-INT-${code}`;
+}
+
 export async function createApplication(input: {
   name: string;
   email: string;
+  password?: string;
   rollNumber?: string;
   department?: string;
   university: string;
@@ -1162,12 +1198,25 @@ export async function createApplication(input: {
   const id = `app-${Date.now()}`;
   const submittedAt = new Date().toISOString().split("T")[0];
 
+  let applicationCode = buildCandidateApplicationCode();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { data: existingCode } = await sb
+      .from("applications")
+      .select("id")
+      .eq("application_code", applicationCode)
+      .maybeSingle();
+    if (!existingCode) break;
+    applicationCode = buildCandidateApplicationCode();
+  }
+
   const { data, error } = await sb
     .from("applications")
     .insert({
       id,
+      application_code: applicationCode,
       name: input.name.trim(),
       email: input.email.trim().toLowerCase(),
+      password_hash: input.password ? hashPassword(input.password) : null,
       roll_number: input.rollNumber?.trim() || null,
       department: input.department?.trim() || null,
       university: input.university.trim(),
@@ -1204,12 +1253,16 @@ export async function reviewApplication(input: {
 
   const { data: existing } = await sb
     .from("applications")
-    .select(DB_PROJECTIONS.APPLICATION)
+    .select(DB_PROJECTIONS.APPLICATION_WITH_AUTH)
     .eq("id", input.id)
     .maybeSingle();
 
   if (!existing) return null;
-  const app = mapAppRow(existing as unknown as Record<string, unknown>);
+  const typedExisting = existing as unknown as Record<string, unknown>;
+  const app = mapAppRow(typedExisting);
+  const storedApplicantPasswordHash = typedExisting.password_hash
+    ? String(typedExisting.password_hash)
+    : undefined;
   const targetWing = input.assignedWing || app.preferredWing;
   const reviewedAt = new Date().toISOString().split("T")[0];
 
@@ -1250,7 +1303,10 @@ export async function reviewApplication(input: {
     const defaultReportsToUsername = isDirectorTier
       ? wingObj?.reportsToUsername || null
       : wingObj?.leadUsername || null;
-    issuedInitialPassword = deriveInitialPassword(baseUsername, generatedMemberId);
+    const fallbackPlain = deriveInitialPassword(baseUsername, generatedMemberId);
+    issuedInitialPassword = storedApplicantPasswordHash ? undefined : fallbackPlain;
+    const finalPasswordHash =
+      storedApplicantPasswordHash || hashPassword(fallbackPlain);
     const parsedSkills = (app.skillsInput || "")
       .split(",")
       .map((s) => s.trim())
@@ -1267,7 +1323,7 @@ export async function reviewApplication(input: {
           name: app.name,
           email: app.email.toLowerCase(),
           username: baseUsername,
-          password_hash: hashPassword(issuedInitialPassword),
+          password_hash: finalPasswordHash,
           role: assignedRole,
           status: "approved",
           designation:
@@ -1287,7 +1343,11 @@ export async function reviewApplication(input: {
           wing_id: targetWing,
           wing_name: wingName,
           supervised_wings:
-            assignedRole === "CORE_LEAD" ? [targetWing] : [],
+            assignedRole === "CORE_LEAD" ||
+            assignedRole === "DIRECTOR" ||
+            assignedRole === "CO_DIRECTOR"
+              ? [targetWing]
+              : [],
           reports_to: defaultReportsToName,
           reports_to_username: defaultReportsToUsername,
           feature_permissions: {},
@@ -2751,13 +2811,13 @@ export async function upsertDirectorateRecord(
   input: {
     id?: string;
     name: string;
-    directorate: string;
-    code: string;
+    directorate?: string;
+    code?: string;
     leadUsername?: string;
     coLeadUsername?: string;
     reportsToUsername?: string;
-    tagline: string;
-    mandate: string;
+    tagline?: string;
+    mandate?: string;
     focus: string[];
     tools: string[];
     status: Wing["status"];
@@ -2767,8 +2827,25 @@ export async function upsertDirectorateRecord(
   actorRole: PortalRole
 ): Promise<Wing> {
   const sb = requireAdminClient();
-  const id = input.id ? slugify(input.id) : slugify(input.name);
+  const cleanName = input.name.trim();
+  const id = input.id ? slugify(input.id) : slugify(cleanName);
   if (!id) throw new Error("Valid wing identifier or name is required.");
+
+  const autoCode = (
+    cleanName
+      .replace(/[^a-zA-Z0-9]/g, "")
+      .toUpperCase()
+      .slice(0, 3) || "AXN"
+  ).padEnd(3, "X");
+  const finalDirectorate =
+    input.directorate?.trim() || `${cleanName} Directorate`;
+  const finalCode = input.code?.trim().toUpperCase() || autoCode;
+  const finalTagline =
+    input.tagline?.trim() ||
+    `Advancing ${cleanName} initiatives across AXON's national engineering network.`;
+  const finalMandate =
+    input.mandate?.trim() ||
+    `Lead projects, operational workflows, and mentorship under the ${cleanName} directorate.`;
 
   const members = await getAllSessionMembers();
   const resolveName = (uname?: string) => {
@@ -2790,18 +2867,18 @@ export async function upsertDirectorateRecord(
       {
         id,
         slug: id,
-        name: input.name.trim(),
-        directorate: input.directorate.trim(),
-        code: input.code.trim().toUpperCase(),
+        name: cleanName,
+        directorate: finalDirectorate,
+        code: finalCode,
         lead: lead.name,
         lead_username: lead.username,
         co_lead: coLead.name,
         co_lead_username: coLead.username,
         reports_to: reportsTo.name,
         reports_to_username: reportsTo.username,
-        role_summary: `Director of ${input.name.trim()}`,
-        tagline: input.tagline.trim(),
-        mandate: input.mandate.trim(),
+        role_summary: `Director of ${cleanName}`,
+        tagline: finalTagline,
+        mandate: finalMandate,
         focus: input.focus.filter(Boolean),
         tools: input.tools.filter(Boolean),
         status: input.status,
@@ -2854,6 +2931,9 @@ export async function updateMemberGovernance(
   if (!userRow) return null;
   const current = userRow as unknown as Record<string, unknown>;
   const prevRole = String(current.role);
+  if (input.accountStatus === "removed" && prevRole === "SUPER_ADMIN") {
+    throw new Error("Super Admin accounts cannot be removed.");
+  }
   const prevDesignation = String(current.designation || "Member");
   const prevWingId = String(current.wing_id || "");
   const prevReportsTo = String(
@@ -2899,12 +2979,14 @@ export async function updateMemberGovernance(
       : "Member";
 
   const nextDesignation = input.designation?.trim() || prevDesignation;
-  const nextSupervised =
-    input.supervisedWings !== undefined
-      ? input.supervisedWings
-      : Array.isArray(current.supervised_wings)
-      ? (current.supervised_wings as string[])
-      : [];
+  const isRemoving = input.accountStatus === "removed";
+  const nextSupervised = isRemoving
+    ? []
+    : input.supervisedWings !== undefined
+    ? input.supervisedWings
+    : Array.isArray(current.supervised_wings)
+    ? (current.supervised_wings as string[])
+    : [];
   const nextPerms =
     input.featurePermissions !== undefined
       ? {
@@ -2937,18 +3019,56 @@ export async function updateMemberGovernance(
     throw new Error(error?.message || "Failed to update user governance.");
   }
 
-  // Update wing assignment if wing exists
-  if (wingObj && (input.accountStatus ?? "approved") !== "removed") {
-    await sb.from("wing_assignments").upsert(
-      {
-        id: `wa-${nextWingId}-${cleanUser}`,
-        wing_id: nextWingId,
-        user_id: String(current.id),
-        username: cleanUser,
-        role_title: nextDesignation,
-      },
-      { onConflict: "id" }
+  // Update unlimited multi-wing assignments without single-slot restriction
+  if (isRemoving) {
+    await Promise.all([
+      sb.from("wing_assignments").delete().eq("username", cleanUser),
+      sb
+        .from("wings")
+        .update({ lead: "TBD", lead_username: "" })
+        .ilike("lead_username", cleanUser),
+      sb
+        .from("wings")
+        .update({ co_lead: "TBD", co_lead_username: "" })
+        .ilike("co_lead_username", cleanUser),
+    ]);
+  } else {
+    const validWingIds = new Set(allWings.map((w) => w.id));
+    const assignedWingIds = Array.from(
+      new Set(
+        [
+          ...(wingObj ? [nextWingId] : []),
+          ...nextSupervised.filter((w) => w && w !== "all" && validWingIds.has(w)),
+        ].filter(Boolean)
+      )
     );
+
+    const { data: existingAssignments } = await sb
+      .from("wing_assignments")
+      .select("id,wing_id")
+      .eq("username", cleanUser);
+
+    const assignedSet = new Set(assignedWingIds);
+    const staleIds = (existingAssignments || [])
+      .filter((row) => !assignedSet.has(String(row.wing_id)))
+      .map((row) => String(row.id));
+
+    if (staleIds.length > 0) {
+      await sb.from("wing_assignments").delete().in("id", staleIds);
+    }
+
+    if (assignedWingIds.length > 0) {
+      await sb.from("wing_assignments").upsert(
+        assignedWingIds.map((wId) => ({
+          id: `wa-${wId}-${cleanUser}`,
+          wing_id: wId,
+          user_id: String(current.id),
+          username: cleanUser,
+          role_title: nextDesignation,
+        })),
+        { onConflict: "id" }
+      );
+    }
   }
 
   // Preserve immutable tenure / role history when structure fields change
@@ -3005,14 +3125,37 @@ export async function updateMemberGovernance(
 
 export async function moderateFinanceRecord(
   id: string,
-  status: FinanceRecord["status"],
+  updates:
+    | FinanceRecord["status"]
+    | {
+        status?: FinanceRecord["status"];
+        title?: string;
+        wingId?: string;
+        category?: FinanceRecord["category"];
+        amountPkr?: number;
+        date?: string;
+      },
   actorName?: string,
   actorRole?: PortalRole
 ): Promise<FinanceRecord | null> {
   const sb = requireAdminClient();
+  const patchPayload: Record<string, unknown> = {};
+  if (typeof updates === "string") {
+    patchPayload.status = updates;
+  } else {
+    if (updates.status !== undefined) patchPayload.status = updates.status;
+    if (updates.title !== undefined) patchPayload.title = updates.title.trim();
+    if (updates.wingId !== undefined) patchPayload.wing_id = updates.wingId.trim();
+    if (updates.category !== undefined) patchPayload.category = updates.category;
+    if (updates.amountPkr !== undefined) patchPayload.amount_pkr = updates.amountPkr;
+    if (updates.date !== undefined) patchPayload.record_date = updates.date.trim();
+  }
+
+  if (Object.keys(patchPayload).length === 0) return null;
+
   const { data } = await sb
     .from("finance_records")
-    .update({ status })
+    .update(patchPayload)
     .eq("id", id)
     .select(DB_PROJECTIONS.FINANCE)
     .maybeSingle();
@@ -3029,14 +3172,45 @@ export async function moderateFinanceRecord(
   };
 
   if (actorName && actorRole) {
+    const actionLabel =
+      typeof updates === "string"
+        ? `FINANCE_${updates.toUpperCase().replace(/\s+/g, "_")}`
+        : "FINANCE_RECORD_UPDATED";
     await appendAuditLog(
       actorName,
       actorRole,
-      `FINANCE_${status.toUpperCase().replace(/\s+/g, "_")}`,
-      `${rec.title} (PKR ${rec.amountPkr.toLocaleString()})`
+      actionLabel,
+      `${rec.title} (PKR ${rec.amountPkr.toLocaleString()}) [${rec.status}]`
     );
   }
   return rec;
+}
+
+export async function deleteFinanceRecord(
+  id: string,
+  actorName: string,
+  actorRole: PortalRole
+): Promise<boolean> {
+  const sb = requireAdminClient();
+  const { data: existing } = await sb
+    .from("finance_records")
+    .select(DB_PROJECTIONS.FINANCE)
+    .eq("id", id)
+    .maybeSingle();
+  if (!existing) return false;
+
+  const { error } = await sb.from("finance_records").delete().eq("id", id);
+  if (error) {
+    throw new Error(error.message || "Failed to delete finance record.");
+  }
+
+  await appendAuditLog(
+    actorName,
+    actorRole,
+    "FINANCE_RECORD_DELETED",
+    `${String(existing.title)} (PKR ${Number(existing.amount_pkr).toLocaleString()})`
+  );
+  return true;
 }
 
 export async function createFinanceRecord(
@@ -3045,6 +3219,7 @@ export async function createFinanceRecord(
     wingId: string;
     category: FinanceRecord["category"];
     amountPkr: number;
+    status?: FinanceRecord["status"];
     date?: string;
   },
   actorName: string,
@@ -3060,7 +3235,7 @@ export async function createFinanceRecord(
       wing_id: input.wingId.trim(),
       category: input.category,
       amount_pkr: input.amountPkr,
-      status: "Pending Audit",
+      status: input.status || "Pending Audit",
       record_date: recordDate,
     })
     .select(DB_PROJECTIONS.FINANCE)
@@ -3524,7 +3699,7 @@ export async function queryApplications(opts: {
   if (opts.q?.trim()) {
     const safeTerm = opts.q.trim().replace(/[,%()]/g, "");
     query = query.or(
-      `name.ilike.%${safeTerm}%,email.ilike.%${safeTerm}%,university.ilike.%${safeTerm}%,roll_number.ilike.%${safeTerm}%,department.ilike.%${safeTerm}%`
+      `application_code.ilike.%${safeTerm}%,name.ilike.%${safeTerm}%,email.ilike.%${safeTerm}%,university.ilike.%${safeTerm}%,roll_number.ilike.%${safeTerm}%,department.ilike.%${safeTerm}%`
     );
   }
 
@@ -3542,6 +3717,106 @@ export async function queryApplications(opts: {
     limit,
     totalPages,
   };
+}
+
+export async function getApplicationsByIds(
+  ids: string[]
+): Promise<MembershipApplication[]> {
+  if (ids.length === 0) return [];
+  const sb = getSupabaseAdmin();
+  if (!sb) return [];
+  await ensureDatabaseSeeded();
+  const { data } = await sb
+    .from("applications")
+    .select(DB_PROJECTIONS.APPLICATION)
+    .in("id", ids);
+
+  return (data || []).map((r) =>
+    mapAppRow(r as unknown as Record<string, unknown>)
+  );
+}
+
+export async function updateApplicationInterviewSchedule(
+  input: {
+    id: string;
+    preferredWing?: string;
+    interviewDate?: string;
+    interviewStartTime?: string;
+    interviewEndTime?: string;
+    interviewVenue?: string;
+    interviewerName?: string;
+    interviewNotes?: string;
+  },
+  actorName: string,
+  actorRole: PortalRole
+): Promise<MembershipApplication | null> {
+  const sb = requireAdminClient();
+  await ensureDatabaseSeeded();
+
+  const patch: Record<string, unknown> = {};
+  if (input.preferredWing !== undefined) {
+    patch.preferred_wing = input.preferredWing.trim();
+  }
+  if (input.interviewDate !== undefined) {
+    patch.interview_date = input.interviewDate.trim() || null;
+  }
+  if (input.interviewStartTime !== undefined) {
+    patch.interview_start_time = input.interviewStartTime.trim() || null;
+  }
+  if (input.interviewEndTime !== undefined) {
+    patch.interview_end_time = input.interviewEndTime.trim() || null;
+  }
+  if (input.interviewVenue !== undefined) {
+    patch.interview_venue = input.interviewVenue.trim() || null;
+  }
+  if (input.interviewerName !== undefined) {
+    patch.interviewer_name = input.interviewerName.trim() || null;
+  }
+  if (input.interviewNotes !== undefined) {
+    patch.interview_notes = input.interviewNotes.trim() || null;
+  }
+
+  const { data, error } = await sb
+    .from("applications")
+    .update(patch)
+    .eq("id", input.id)
+    .select(DB_PROJECTIONS.APPLICATION)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(error.message || "Failed to update interview schedule.");
+  }
+  if (!data) return null;
+
+  const mapped = mapAppRow(data as unknown as Record<string, unknown>);
+  await appendAuditLog(
+    actorName,
+    actorRole,
+    "INTERVIEW_SCHEDULE_UPDATED",
+    `${mapped.applicationCode || mapped.id} (${mapped.name})`
+  );
+  return mapped;
+}
+
+export async function markInterviewInvitesSent(
+  ids: string[],
+  actorName: string,
+  actorRole: PortalRole
+): Promise<void> {
+  if (ids.length === 0) return;
+  const sb = requireAdminClient();
+  const sentAt = new Date().toISOString();
+  await sb
+    .from("applications")
+    .update({ interview_invite_sent_at: sentAt })
+    .in("id", ids);
+
+  await appendAuditLog(
+    actorName,
+    actorRole,
+    "INTERVIEW_INVITE_DISPATCHED",
+    `${ids.length} candidate(s) invited (${ids.join(", ")})`
+  );
 }
 
 export async function getUpcomingPublishedEvents(): Promise<AxonEvent[]> {
@@ -3681,6 +3956,21 @@ export async function getDashboardBundle(session: SessionUser) {
       r.memberId === session.memberId
   );
 
+  const canDesk = memberRaw
+    ? canOpenInterviewDesk(
+        memberRaw.rbacRole,
+        resolveFeaturePermissions(
+          memberRaw.rbacRole,
+          memberRaw.wingId,
+          memberRaw.featurePermissions
+        )
+      )
+    : canOpenInterviewDesk(session.rbacRole);
+
+  const interviewApplications = canDesk
+    ? (await queryApplications({ limit: 50 }).catch(() => null))?.items || []
+    : [];
+
   return {
     member: memberRaw ? sanitizeSessionMember(memberRaw) : null,
     myProjects: projResult.items,
@@ -3694,6 +3984,7 @@ export async function getDashboardBundle(session: SessionUser) {
     teamMembers,
     wings,
     organizationSettings,
+    interviewApplications,
   };
 }
 

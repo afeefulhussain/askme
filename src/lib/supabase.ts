@@ -150,7 +150,9 @@ export const DB_PROJECTIONS = {
   EVENT_RSVP:
     "id,event_slug,event_title,name,email,university,member_id,created_at",
   APPLICATION:
-    "id,name,email,roll_number,department,university,role_type,preferred_wing,github_username,linkedin,avatar_url,skills_input,statement,status,assigned_role,generated_member_id,generated_username,submitted_at,reviewed_at",
+    "id,application_code,name,email,roll_number,department,university,role_type,preferred_wing,github_username,linkedin,avatar_url,skills_input,statement,status,assigned_role,generated_member_id,generated_username,interview_date,interview_start_time,interview_end_time,interview_venue,interviewer_name,interview_notes,interview_invite_sent_at,submitted_at,reviewed_at",
+  APPLICATION_WITH_AUTH:
+    "id,application_code,password_hash,name,email,roll_number,department,university,role_type,preferred_wing,github_username,linkedin,avatar_url,skills_input,statement,status,assigned_role,generated_member_id,generated_username,interview_date,interview_start_time,interview_end_time,interview_venue,interviewer_name,interview_notes,interview_invite_sent_at,submitted_at,reviewed_at",
   ENDORSEMENT:
     "id,recipient_username,director_name,director_role,wing_id,badge_title,note,awarded_at",
   TASK:

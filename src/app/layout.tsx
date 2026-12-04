@@ -3,8 +3,8 @@ import localFont from "next/font/local";
 import "./globals.css";
 import SiteShell from "@/components/SiteShell";
 import ThemeProvider from "@/components/ThemeProvider";
-import { EVENTS } from "@/data/axonData";
-import { getUpcomingPublishedEvents } from "@/lib/db";
+import { EVENTS, WINGS } from "@/data/axonData";
+import { getAllWings, getUpcomingPublishedEvents } from "@/lib/db";
 import { isSupabaseConfigured } from "@/lib/supabase";
 
 const inter = localFont({
@@ -125,7 +125,10 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const dbEvents = await getUpcomingPublishedEvents().catch(() => []);
+  const [dbEvents, dbWings] = await Promise.all([
+    getUpcomingPublishedEvents().catch(() => []),
+    getAllWings(false).catch(() => WINGS),
+  ]);
   const sourceEvents =
     dbEvents.length > 0 || isSupabaseConfigured()
       ? dbEvents
@@ -139,6 +142,13 @@ export default async function RootLayout({
     date: e.date,
     location: e.location,
     status: e.status,
+  }));
+
+  const footerWings = (dbWings.length > 0 ? dbWings : WINGS).map((w) => ({
+    id: w.id,
+    slug: w.slug,
+    name: w.name,
+    code: w.code,
   }));
 
   return (
@@ -156,7 +166,9 @@ export default async function RootLayout({
       </head>
       <body className="min-h-screen flex flex-col bg-void text-ink font-sans selection:bg-cyan-axon selection:text-white dark:selection:text-[#07090E] antialiased">
         <ThemeProvider>
-          <SiteShell upcomingEvents={upcomingEvents}>{children}</SiteShell>
+          <SiteShell upcomingEvents={upcomingEvents} wings={footerWings}>
+            {children}
+          </SiteShell>
         </ThemeProvider>
       </body>
     </html>

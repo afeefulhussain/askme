@@ -62,7 +62,7 @@ export default async function AboutPage() {
             Innovation &amp; Manufacturing Auxiliary Center (IMAC)
           </strong>{" "}
           within the University of Engineering &amp; Technology (UET) Lahore, AXON
-          unites 11 technical, media, secretarial, and operational wings under
+          unites {wings.length} technical, media, secretarial, and operational wings under
           one verified digital architecture at{" "}
           <span className="text-cyan-axon font-mono">askme.pk</span>.
         </p>
@@ -81,7 +81,8 @@ export default async function AboutPage() {
             Together We Transmit. AXON bridges classroom theory and
             production-grade engineering by connecting student builders with
             hardware fabrication facilities, peer code reviews, verifiable
-            credentials, and real organizational leadership across 11 wings.
+            credentials, and real organizational leadership across{" "}
+            {wings.length} directorates.
           </p>
         </div>
 
@@ -117,7 +118,7 @@ export default async function AboutPage() {
             PUBLIC LEADERSHIP DIRECTORY
           </div>
           <h2 className="font-serif text-3xl font-bold text-ink">
-            Faculty Advisor, Core Executive Council &amp; 11 Wings
+            Faculty Advisor, Core Executive Council &amp; Directorates
           </h2>
           <p className="mt-2 text-sm text-ink-muted font-sans max-w-2xl">
             Every council member and wing directorate officer holds a verified
@@ -236,8 +237,8 @@ export default async function AboutPage() {
               </div>
               <p className="text-xs text-ink-muted font-sans mt-1">
                 Every inducted member receives a verified AXN-26 credential ID,
-                public portfolio profile, and participation privileges across all
-                11 wings.
+                public portfolio profile, and participation privileges across all{" "}
+                {wings.length} directorates.
               </p>
             </div>
             <Link

@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Application pending Super Admin approval. Use Email OTP to check status until approved.",
+            "Application pending Executive Council approval. You will receive an activation notice once approved.",
         },
         { status: 403 }
       );
@@ -78,7 +78,7 @@ export async function POST(req: NextRequest) {
 
     if (!verifyPassword(parsed.data.password, member.passwordHash)) {
       return NextResponse.json(
-        { error: "Invalid email or password." },
+        { error: "Invalid email/username or password." },
         { status: 401 }
       );
     }

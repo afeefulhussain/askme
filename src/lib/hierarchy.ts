@@ -95,6 +95,19 @@ export function resolveReportingManager(
   return null;
 }
 
+function getEffectiveDirectorWingIds(
+  member: Pick<SafeSessionMember, "wingId" | "supervisedWings">
+): string[] {
+  return Array.from(
+    new Set(
+      [
+        member.wingId,
+        ...(member.supervisedWings || []).filter((w) => w && w !== "all"),
+      ].filter(Boolean)
+    )
+  );
+}
+
 export function getAllottedWingsForCore(
   coreMember: Pick<SafeSessionMember, "username" | "name" | "supervisedWings">,
   wings: Wing[]
@@ -149,8 +162,9 @@ export function getAssignableTargetsForActor(
       const isDirectorRank =
         m.rbacRole === "DIRECTOR" || m.rbacRole === "CO_DIRECTOR";
       if (!isDirectorRank) return false;
+      const candidateWings = getEffectiveDirectorWingIds(m);
       return (
-        allottedWingIds.has(m.wingId) ||
+        candidateWings.some((wId) => allottedWingIds.has(wId)) ||
         allottedUsernames.has(normalizeHandle(m.username)) ||
         matchesMember(actor, m.reportsToUsername) ||
         matchesMember(actor, m.reportsTo)
@@ -159,9 +173,11 @@ export function getAssignableTargetsForActor(
   }
 
   if (actor.rbacRole === "DIRECTOR" || actor.rbacRole === "CO_DIRECTOR") {
+    const directorWingIds = new Set(getEffectiveDirectorWingIds(actor));
     return active.filter(
       (m) =>
-        (m.wingId === actor.wingId &&
+        ((directorWingIds.has(m.wingId) ||
+          (m.supervisedWings || []).some((w) => directorWingIds.has(w))) &&
           (m.rbacRole === "APPROVED_MEMBER" ||
             (actor.rbacRole === "DIRECTOR" && m.rbacRole === "CO_DIRECTOR"))) ||
         matchesMember(actor, m.reportsToUsername) ||
@@ -210,10 +226,12 @@ export function getScopedHierarchySummary(
   }
 
   if (actor.rbacRole === "DIRECTOR" || actor.rbacRole === "CO_DIRECTOR") {
+    const directorWingIds = new Set(getEffectiveDirectorWingIds(actor));
     const wing = wings.find((w) => w.id === actor.wingId) || null;
     const teamMembers = active.filter(
       (m) =>
-        m.wingId === actor.wingId &&
+        (directorWingIds.has(m.wingId) ||
+          (m.supervisedWings || []).some((w) => directorWingIds.has(w))) &&
         m.rbacRole !== "CORE_LEAD" &&
         m.rbacRole !== "SUPER_ADMIN" &&
         m.rbacRole !== "ADVISOR"
@@ -282,7 +300,10 @@ export function filterTasksForActor(
   }
 
   if (actor.rbacRole === "DIRECTOR" || actor.rbacRole === "CO_DIRECTOR") {
-    return allTasks.filter((t) => isParticipant(t) || t.wingId === actor.wingId);
+    const directorWingIds = new Set(getEffectiveDirectorWingIds(actor));
+    return allTasks.filter(
+      (t) => isParticipant(t) || directorWingIds.has(t.wingId)
+    );
   }
 
   // Regular APPROVED_MEMBER sees tasks assigned to/by them
@@ -329,7 +350,8 @@ export function canActorUpdateTask(
   }
 
   if (actor.rbacRole === "DIRECTOR" || actor.rbacRole === "CO_DIRECTOR") {
-    return task.wingId === actor.wingId;
+    const directorWingIds = new Set(getEffectiveDirectorWingIds(actor));
+    return directorWingIds.has(task.wingId);
   }
 
   return false;

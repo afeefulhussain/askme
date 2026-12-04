@@ -13,11 +13,18 @@ export interface EmailSendResult {
   error?: string;
 }
 
+interface EmailAttachment {
+  filename: string;
+  content: string;
+  content_type?: string;
+}
+
 async function dispatchEmail(params: {
   to: string | string[];
   subject: string;
   html: string;
   replyTo?: string;
+  attachments?: EmailAttachment[];
 }): Promise<EmailSendResult> {
   const apiKey = process.env.RESEND_API_KEY?.trim();
   if (!apiKey) {
@@ -41,6 +48,9 @@ async function dispatchEmail(params: {
         subject: params.subject,
         html: params.html,
         ...(params.replyTo ? { reply_to: params.replyTo } : {}),
+        ...(params.attachments && params.attachments.length > 0
+          ? { attachments: params.attachments }
+          : {}),
       }),
     });
 
@@ -90,21 +100,149 @@ export async function sendApplicationReceivedEmail(params: {
   email: string;
   name: string;
   applicationId: string;
+  applicationCode?: string;
   wingName: string;
   roleType: string;
 }): Promise<EmailSendResult> {
+  const displayCode = params.applicationCode || params.applicationId.toUpperCase();
   return dispatchEmail({
     to: params.email,
-    subject: `AXON Application Received — Ref ${params.applicationId.toUpperCase()}`,
+    subject: `AXON Application Received — Interview ID ${displayCode}`,
     html: `
       <div style="font-family:Inter,Arial,sans-serif;background:#FFFFFF;color:#0A0D14;padding:32px;border:1px solid #E2E8F0;border-radius:12px;max-width:560px;">
         <div style="font-family:monospace;color:#0284C7;font-size:11px;letter-spacing:1.5px;">ONBOARDING APPLICATION LOGGED // ASKME.PK</div>
         <h2 style="font-family:'Times New Roman',Georgia,serif;color:#0A0D14;">Hello ${params.name},</h2>
         <p style="color:#475569;font-size:14px;line-height:1.6;">We received your application for <strong>${params.roleType}</strong> in the <strong>${params.wingName}</strong> Directorate.</p>
-        <p style="color:#475569;font-size:14px;line-height:1.6;">Your onboarding profile is now queued for <strong>Super Admin</strong> approval and wing appointment. Reference ID: <code>${params.applicationId.toUpperCase()}</code>.</p>
+        <div style="margin:18px 0;padding:14px 18px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;font-family:monospace;font-size:15px;font-weight:bold;color:#0A0D14;">
+          Interview ID: ${displayCode}
+        </div>
+        <p style="color:#475569;font-size:14px;line-height:1.6;">Keep your Interview ID handy during live interviews and induction review.</p>
         <p style="color:#64748B;font-size:12px;margin-top:24px;">Together We Transmit — AXON Secretariat (axon@askme.pk)</p>
       </div>
     `,
+  });
+}
+
+function formatPktDateTimeUtc(dateStr: string, timeStr: string): string {
+  // Convert Asia/Karachi (PKT, UTC+05:00) local YYYY-MM-DD + HH:mm into UTC ICS YYYYMMDDTHHMMSSZ
+  const cleanDate = dateStr.trim();
+  const timeMatch = timeStr.trim().match(/^(\d{1,2}):(\d{2})/);
+  const hh = timeMatch ? String(timeMatch[1]).padStart(2, "0") : "14";
+  const mm = timeMatch ? String(timeMatch[2]).padStart(2, "0") : "00";
+  const dt = new Date(`${cleanDate}T${hh}:${mm}:00+05:00`);
+  if (Number.isNaN(dt.getTime())) {
+    return cleanDate.replace(/-/g, "") + "T090000Z";
+  }
+  return dt
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}Z$/, "Z");
+}
+
+function escapeIcsText(val: string): string {
+  return val
+    .replace(/\\/g, "\\\\")
+    .replace(/\r?\n/g, "\\n")
+    .replace(/,/g, "\\,")
+    .replace(/;/g, "\\;");
+}
+
+export async function sendInterviewInviteEmail(params: {
+  email: string;
+  name: string;
+  applicationCode: string;
+  wingName: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  venue: string;
+  interviewer?: string;
+  notes?: string;
+}): Promise<EmailSendResult> {
+  const startUtc = formatPktDateTimeUtc(params.date, params.startTime);
+  const endUtc = formatPktDateTimeUtc(params.date, params.endTime);
+  const summary = `AXON Induction Interview — ${params.applicationCode} (${params.wingName})`;
+  const description = [
+    `Candidate: ${params.name}`,
+    `Interview ID: ${params.applicationCode}`,
+    `Directorate: ${params.wingName}`,
+    `Schedule: ${params.date} | ${params.startTime} - ${params.endTime} PKT`,
+    params.interviewer ? `Interviewer: ${params.interviewer}` : "",
+    params.notes ? `Notes: ${params.notes}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const gcalUrl =
+    "https://calendar.google.com/calendar/render?" +
+    new URLSearchParams({
+      action: "TEMPLATE",
+      text: summary,
+      dates: `${startUtc}/${endUtc}`,
+      details: description,
+      location: params.venue,
+    }).toString();
+
+  const icsBody = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//AXON askme.pk//Interview Desk//EN",
+    "METHOD:REQUEST",
+    "BEGIN:VEVENT",
+    `UID:${params.applicationCode.toLowerCase()}-${startUtc}@askme.pk`,
+    `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z")}`,
+    `DTSTART:${startUtc}`,
+    `DTEND:${endUtc}`,
+    `SUMMARY:${escapeIcsText(summary)}`,
+    `DESCRIPTION:${escapeIcsText(description)}`,
+    `LOCATION:${escapeIcsText(params.venue)}`,
+    "STATUS:CONFIRMED",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\r\n");
+
+  return dispatchEmail({
+    to: params.email,
+    subject: `AXON Interview Invitation — ${params.applicationCode} (${params.date})`,
+    html: `
+      <div style="font-family:Inter,Arial,sans-serif;background:#0A0D14;color:#F8FAFC;padding:32px;border:1px solid #1E2738;border-radius:12px;max-width:600px;">
+        <div style="font-family:monospace;color:#00F0FF;font-size:11px;letter-spacing:1.8px;text-transform:uppercase;">AXON // INTERVIEW DESK INVITATION</div>
+        <h2 style="font-family:'Times New Roman',Georgia,serif;color:#FFFFFF;margin:14px 0 8px;font-weight:normal;font-size:24px;">
+          Hello ${params.name},
+        </h2>
+        <p style="color:#CBD5E1;font-size:14px;line-height:1.6;">
+          Your AXON induction interview for the <strong style="color:#FFFFFF;">${params.wingName}</strong> Directorate has been scheduled. Please keep your Interview ID ready at check-in.
+        </p>
+
+        <div style="margin:22px 0;padding:18px 20px;background:#0D121D;border:1px solid #1E2738;border-radius:10px;font-size:13px;line-height:1.85;color:#E2E8F0;">
+          <div><strong style="color:#00F0FF;font-family:monospace;">INTERVIEW ID:</strong> <span style="font-family:monospace;font-weight:bold;color:#10B981;">${params.applicationCode}</span></div>
+          <div><strong style="color:#94A3B8;font-family:monospace;">DATE:</strong> ${params.date}</div>
+          <div><strong style="color:#94A3B8;font-family:monospace;">TIME:</strong> ${params.startTime} – ${params.endTime} PKT</div>
+          <div><strong style="color:#94A3B8;font-family:monospace;">VENUE / LINK:</strong> ${params.venue}</div>
+          ${params.interviewer ? `<div><strong style="color:#94A3B8;font-family:monospace;">PANEL LEAD:</strong> ${params.interviewer}</div>` : ""}
+        </div>
+
+        <div style="margin:24px 0;">
+          <a href="${gcalUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 22px;background:#10B981;color:#0A0D14;font-weight:bold;font-size:13px;text-decoration:none;border-radius:8px;">
+            Add to Google Calendar
+          </a>
+        </div>
+
+        <p style="color:#94A3B8;font-size:12px;line-height:1.6;">
+          An <code>.ics</code> calendar invite file is also attached so you can add this slot directly to Apple Calendar, Outlook, or your mobile device.
+        </p>
+        <p style="color:#64748B;font-size:12px;margin-top:20px;border-top:1px solid #1E2738;padding-top:14px;">
+          Together We Transmit · IMAC, UET Lahore · axon@askme.pk
+        </p>
+      </div>
+    `,
+    attachments: [
+      {
+        filename: `axon-interview-${params.applicationCode.toLowerCase()}.ics`,
+        content: Buffer.from(icsBody, "utf8").toString("base64"),
+        content_type: "text/calendar; method=REQUEST; charset=utf-8",
+      },
+    ],
   });
 }
 
@@ -126,8 +264,13 @@ export async function sendOnboardingWelcomeEmail(params: {
         <p style="color:#475569;font-size:14px;line-height:1.6;">Your appointment in the <strong>${params.wingName}</strong> Directorate has been approved by the AXON President (SUPER_ADMIN).</p>
         <ul style="color:#334155;font-size:13px;line-height:1.9;padding-left:20px;">
           <li><strong>Member ID:</strong> ${params.memberId}</li>
+          <li><strong>Username:</strong> ${params.username}</li>
           <li><strong>Login Email:</strong> ${params.email}</li>
-          ${params.initialPassword ? `<li><strong>Issued Initial Password:</strong> <code>${params.initialPassword}</code> (managed by Super Admin)</li>` : ""}
+          ${
+            params.initialPassword
+              ? `<li><strong>Issued Initial Password:</strong> <code>${params.initialPassword}</code> (managed by Super Admin)</li>`
+              : `<li><strong>Password:</strong> Use the password you created on your registration form (or contact Super Admin to reset).</li>`
+          }
           <li><strong>Public Portfolio:</strong> <a href="https://askme.pk/portfolio/${params.username}" style="color:#0284C7;">https://askme.pk/portfolio/${params.username}</a></li>
           <li><strong>Digital ID & Dashboard:</strong> <a href="https://askme.pk/dashboard" style="color:#0284C7;">https://askme.pk/dashboard</a></li>
           <li><strong>Verification Seal:</strong> <a href="https://askme.pk/verify?code=${params.memberId}" style="color:#0284C7;">https://askme.pk/verify?code=${params.memberId}</a></li>
