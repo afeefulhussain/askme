@@ -29,13 +29,35 @@ function loadEnvFile(filename) {
 loadEnvFile(".env.local");
 loadEnvFile(".env");
 
-const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || "")
-  .replace(/[\r\n\t]/g, "")
-  .trim()
-  .replace(/^[\["'`<\s]+|[\]"'`>\s]+$/g, "")
-  .replace(/\/+$/, "");
+function normalizeSupabaseUrl(raw) {
+  if (!raw || typeof raw !== "string") return "";
+  const cleaned = raw
+    .replace(/\\r|\\n|\\t/gi, "")
+    .replace(/[\r\n\t\u200B-\u200D\uFEFF]/g, "")
+    .trim()
+    .replace(/^[\[\(\{"'`<\s]+|[\]\)\}"'`>\s]+$/g, "");
+  const match = cleaned.match(/https?:\/\/[a-zA-Z0-9.-]+(?::\d+)?/i);
+  let candidate = match ? match[0] : cleaned;
+  if (
+    !/^https?:\/\//i.test(candidate) &&
+    /^[a-z0-9-]+\.supabase\.(co|in|net)\b/i.test(candidate)
+  ) {
+    candidate = `https://${candidate}`;
+  }
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === "https:" || parsed.protocol === "http:"
+      ? parsed.origin
+      : "";
+  } catch {
+    return "";
+  }
+}
+
+const url = normalizeSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
 const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || "")
-  .replace(/[\r\n\t]/g, "")
+  .replace(/\\r|\\n|\\t/gi, "")
+  .replace(/[\r\n\t\u200B-\u200D\uFEFF]/g, "")
   .trim()
   .replace(/^["'`]+|["'`]+$/g, "");
 

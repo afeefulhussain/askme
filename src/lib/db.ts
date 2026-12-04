@@ -52,6 +52,8 @@ import {
 import {
   DB_PROJECTIONS,
   getSupabaseAdmin,
+  resolveSupabaseUrl,
+  sanitizeEnvSecret,
   sanitizeSupabaseUrl,
 } from "@/lib/supabase";
 
@@ -141,15 +143,17 @@ export function getSupabaseKeyRoleDiagnostic(): {
   keyKind: "service_role" | "anon_or_publishable" | "unknown" | "missing";
   warning: string | null;
 } {
-  const url = sanitizeSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
-  if (url && (!url.startsWith("https://") || url.includes("supabase.com/dashboard"))) {
+  const key = sanitizeEnvSecret(process.env.SUPABASE_SERVICE_ROLE_KEY);
+  const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const sanitized = sanitizeSupabaseUrl(rawUrl);
+  const url = resolveSupabaseUrl(key);
+  if (rawUrl && !sanitized && !url) {
     return {
       keyKind: "unknown",
       warning:
-        "NEXT_PUBLIC_SUPABASE_URL must be your project API URL (https://<project-ref>.supabase.co), not the Supabase dashboard URL.",
+        "NEXT_PUBLIC_SUPABASE_URL must be your project API URL (https://<project-ref>.supabase.co), not a malformed or dashboard URL.",
     };
   }
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.replace(/[\r\n\t]/g, "").trim();
   if (!key) {
     return {
       keyKind: "missing",

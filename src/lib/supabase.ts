@@ -1,27 +1,129 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { tryGetCloudflareContext } from "@/lib/cloudflare";
+
+const DEFAULT_SUPABASE_URL = "https://eoetncvrgtihlylattno.supabase.co";
+
+function readRuntimeEnv(key: string): string | undefined {
+  const fromProcess = process.env[key];
+  if (fromProcess && fromProcess.trim()) {
+    return fromProcess;
+  }
+  const cf = tryGetCloudflareContext();
+  const cfEnv = cf?.env as Record<string, unknown> | undefined;
+  const fromCf = cfEnv?.[key];
+  return typeof fromCf === "string" && fromCf.trim() ? fromCf : fromProcess;
+}
+
+function stripWrappingNoise(raw: string): string {
+  return raw
+    .replace(/\\r|\\n|\\t/gi, "")
+    .replace(/[\r\n\t\u200B-\u200D\uFEFF]/g, "")
+    .trim()
+    .replace(
+      /^[\[\(\{"'`<\u201C\u201D\u2018\u2019\s]+|[\]\)\}"'`>\u201C\u201D\u2018\u2019\s]+$/g,
+      ""
+    );
+}
 
 export function sanitizeSupabaseUrl(raw?: string): string {
   if (!raw) return "";
-  return raw
-    .replace(/[\r\n\t]/g, "")
-    .trim()
-    .replace(/^[\["'`<\s]+|[\]"'`>\s]+$/g, "")
-    .replace(/\/+$/, "");
+  const cleaned = stripWrappingNoise(raw).replace(
+    /^NEXT_PUBLIC_SUPABASE_URL\s*=\s*/i,
+    ""
+  );
+  if (!cleaned) return "";
+
+  // Extract first explicit HTTP(S) origin even from markdown links like [url](url) or wrapped text
+  const urlMatch = cleaned.match(
+    /https?:\/\/[a-zA-Z0-9.-]+(?::\d+)?(?:\/[^\s\]\)>"'`\\]*)?/i
+  );
+  let candidate = urlMatch ? urlMatch[0] : cleaned;
+
+  // Support bare *.supabase.co hosts missing https:// prefix
+  if (
+    !/^https?:\/\//i.test(candidate) &&
+    /^[a-z0-9-]+\.supabase\.(co|in|net)\b/i.test(candidate)
+  ) {
+    candidate = `https://${candidate}`;
+  }
+
+  candidate = candidate.replace(/\/+$/, "");
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return "";
+    }
+    if (!parsed.hostname || !parsed.hostname.includes(".")) {
+      return "";
+    }
+    // Reject dashboard URLs mistakenly supplied as the API URL
+    if (parsed.hostname === "supabase.com") {
+      return "";
+    }
+    return parsed.origin;
+  } catch {
+    return "";
+  }
 }
 
-function sanitizeEnvSecret(raw?: string): string {
+export function sanitizeEnvSecret(raw?: string): string {
   if (!raw) return "";
-  return raw
-    .replace(/[\r\n\t]/g, "")
-    .trim()
-    .replace(/^["'`]+|["'`]+$/g, "");
+  return stripWrappingNoise(raw);
+}
+
+function deriveSupabaseUrlFromJwt(key: string): string {
+  const parts = key.split(".");
+  if (parts.length !== 3) return "";
+  try {
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+    const json =
+      typeof atob === "function"
+        ? atob(padded)
+        : Buffer.from(padded, "base64").toString("utf8");
+    const payload = JSON.parse(json) as { ref?: string };
+    if (
+      typeof payload.ref === "string" &&
+      /^[a-z0-9]{10,40}$/i.test(payload.ref)
+    ) {
+      return `https://${payload.ref}.supabase.co`;
+    }
+  } catch {
+    // ignore malformed JWT payload
+  }
+  return "";
+}
+
+export function resolveSupabaseUrl(explicitKey?: string): string {
+  const rawUrl = readRuntimeEnv("NEXT_PUBLIC_SUPABASE_URL");
+  const normalized = sanitizeSupabaseUrl(rawUrl);
+  if (normalized) return normalized;
+
+  const key =
+    sanitizeEnvSecret(explicitKey) ||
+    sanitizeEnvSecret(readRuntimeEnv("SUPABASE_SERVICE_ROLE_KEY")) ||
+    sanitizeEnvSecret(readRuntimeEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY"));
+
+  if (!key) return "";
+
+  const derived = deriveSupabaseUrlFromJwt(key);
+  if (derived) return derived;
+
+  // Fallback to canonical project URL only when a key or non-empty malformed URL is set at runtime
+  if ((rawUrl && rawUrl.trim().length > 0) || key.length > 0) {
+    return sanitizeSupabaseUrl(DEFAULT_SUPABASE_URL);
+  }
+
+  return "";
 }
 
 export function isSupabaseConfigured(): boolean {
-  return Boolean(
-    sanitizeSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL) &&
-      sanitizeEnvSecret(process.env.SUPABASE_SERVICE_ROLE_KEY)
+  const serviceKey = sanitizeEnvSecret(
+    readRuntimeEnv("SUPABASE_SERVICE_ROLE_KEY")
   );
+  if (!serviceKey) return false;
+  return Boolean(resolveSupabaseUrl(serviceKey));
 }
 
 /**
@@ -67,42 +169,67 @@ export const DB_PROJECTIONS = {
 } as const;
 
 let cachedAdminClient: SupabaseClient | null = null;
+let cachedAdminSignature = "";
 let cachedAnonClient: SupabaseClient | null = null;
+let cachedAnonSignature = "";
 
 /**
  * Reuses pooled HTTP / PostgREST connections across serverless/Worker invocations.
+ * Never passes an unvalidated or malformed URL to `createClient`.
  */
 export function getSupabaseAdmin(): SupabaseClient | null {
-  const url = sanitizeSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
-  const serviceKey = sanitizeEnvSecret(process.env.SUPABASE_SERVICE_ROLE_KEY);
-  if (!url || !serviceKey) return null;
+  const serviceKey = sanitizeEnvSecret(
+    readRuntimeEnv("SUPABASE_SERVICE_ROLE_KEY")
+  );
+  if (!serviceKey) return null;
 
-  if (!cachedAdminClient) {
-    cachedAdminClient = createClient(url, serviceKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-      db: { schema: "public" },
-      global: {
-        fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }),
-        headers: { "x-application-name": "axon-askme-cloudflare" },
-      },
-    });
+  const url = resolveSupabaseUrl(serviceKey);
+  if (!url) return null;
+
+  const sig = `${url}|${serviceKey.slice(-8)}`;
+  if (!cachedAdminClient || cachedAdminSignature !== sig) {
+    try {
+      cachedAdminClient = createClient(url, serviceKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        db: { schema: "public" },
+        global: {
+          fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }),
+          headers: { "x-application-name": "axon-askme-cloudflare" },
+        },
+      });
+      cachedAdminSignature = sig;
+    } catch (err) {
+      console.error("[AXON SUPABASE INIT ERROR]", err);
+      return null;
+    }
   }
   return cachedAdminClient;
 }
 
 export function getSupabaseAnon(): SupabaseClient | null {
-  const url = sanitizeSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
-  const anonKey = sanitizeEnvSecret(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
-  if (!url || !anonKey) return null;
+  const anonKey = sanitizeEnvSecret(
+    readRuntimeEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY")
+  );
+  if (!anonKey) return null;
 
-  if (!cachedAnonClient) {
-    cachedAnonClient = createClient(url, anonKey, {
-      auth: { persistSession: false },
-      db: { schema: "public" },
-      global: {
-        fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }),
-      },
-    });
+  const url = resolveSupabaseUrl(anonKey);
+  if (!url) return null;
+
+  const sig = `${url}|${anonKey.slice(-8)}`;
+  if (!cachedAnonClient || cachedAnonSignature !== sig) {
+    try {
+      cachedAnonClient = createClient(url, anonKey, {
+        auth: { persistSession: false },
+        db: { schema: "public" },
+        global: {
+          fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }),
+        },
+      });
+      cachedAnonSignature = sig;
+    } catch (err) {
+      console.error("[AXON SUPABASE ANON INIT ERROR]", err);
+      return null;
+    }
   }
   return cachedAnonClient;
 }
