@@ -1,7 +1,10 @@
 import React from "react";
 import type { Metadata } from "next";
 import { UNIVERSITY_CHAPTERS, WINGS } from "@/data/axonData";
+import { getAllWings } from "@/lib/db";
 import JoinPortalClient from "@/components/JoinPortalClient";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Join AXON Inductions",
@@ -17,7 +20,10 @@ interface JoinPageProps {
 }
 
 export default async function JoinPage({ searchParams }: JoinPageProps) {
-  const resolved = await searchParams;
+  const [resolved, wings] = await Promise.all([
+    searchParams,
+    getAllWings(false).catch(() => WINGS),
+  ]);
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
       <div className="border-b border-void-border pb-10 mb-12">
@@ -30,12 +36,12 @@ export default async function JoinPage({ searchParams }: JoinPageProps) {
         <p className="mt-4 text-base text-slate-700 dark:text-slate-300 font-sans leading-relaxed">
           AXON inducts student engineers, designers, media strategists,
           operations leads, and prospective university chapter coordinators
-          across our 11 wings. Together We Transmit.
+          across our {wings.length} wings. Together We Transmit.
         </p>
       </div>
 
       <JoinPortalClient
-        wings={WINGS}
+        wings={wings}
         chapters={UNIVERSITY_CHAPTERS}
         initialWing={resolved.wing}
       />

@@ -3,7 +3,7 @@ import { handleApiError, rateLimitedResponse } from "@/lib/apiResponse";
 import {
   canAccessAdmin,
   canApproveApplications,
-  getServerSession,
+  canOpenAdminWorkspace,
   isSuperAdmin,
 } from "@/lib/auth";
 import {
@@ -11,6 +11,7 @@ import {
   queryApplications,
   reviewApplication,
 } from "@/lib/db";
+import { getAuthenticatedContext } from "@/lib/sessionContext";
 import {
   sendApplicationReceivedEmail,
   sendOnboardingWelcomeEmail,
@@ -24,14 +25,19 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    const session = await getServerSession();
-    if (!session || !canAccessAdmin(session.rbacRole)) {
+    const ctx = await getAuthenticatedContext();
+    if (
+      !ctx ||
+      (!canAccessAdmin(ctx.member.rbacRole) &&
+        !canOpenAdminWorkspace(ctx.member.rbacRole, ctx.permissions))
+    ) {
       return NextResponse.json(
         { error: "Unauthorized: Leadership access required." },
         { status: 403 }
       );
     }
 
+    const session = ctx.session;
     const params = req.nextUrl.searchParams;
     const q = (params.get("q") || "").trim();
     const status = (params.get("status") || "all").trim();
@@ -39,7 +45,11 @@ export async function GET(req: NextRequest) {
     const limit = Number(params.get("limit") || "10") || 10;
 
     let wingsFilter: string[] | undefined;
-    if (!isSuperAdmin(session.rbacRole) && session.rbacRole !== "ADVISOR") {
+    if (
+      !isSuperAdmin(session.rbacRole) &&
+      session.rbacRole !== "ADVISOR" &&
+      !ctx.permissions.can_approve_members
+    ) {
       wingsFilter =
         session.rbacRole === "CORE_LEAD"
           ? session.supervisedWings
@@ -133,12 +143,15 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const session = await getServerSession();
-    if (!session || !canApproveApplications(session.rbacRole)) {
+    const ctx = await getAuthenticatedContext();
+    if (
+      !ctx ||
+      !canApproveApplications(ctx.member.rbacRole, ctx.permissions)
+    ) {
       return NextResponse.json(
         {
           error:
-            "Access Denied: All membership approvals and official wing/role appointments are routed exclusively to the Super Admin (President).",
+            "Access Denied: Membership approval permission is disabled for this account.",
         },
         { status: 403 }
       );
@@ -157,15 +170,20 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const safeRole: PortalRole = parsed.data.assignedRole || "APPROVED_MEMBER";
+    const requestedRole: PortalRole =
+      parsed.data.assignedRole || "APPROVED_MEMBER";
+    const safeRole: PortalRole =
+      requestedRole === "SUPER_ADMIN" && !isSuperAdmin(ctx.member.rbacRole)
+        ? "APPROVED_MEMBER"
+        : requestedRole;
 
     const updated = await reviewApplication({
       id: parsed.data.id,
       decision: parsed.data.decision,
       assignedWing: parsed.data.assignedWing,
       assignedRole: safeRole,
-      actorName: session.name,
-      actorRole: session.rbacRole,
+      actorName: ctx.member.name,
+      actorRole: ctx.member.rbacRole,
     });
 
     if (!updated) {

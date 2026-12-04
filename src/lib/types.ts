@@ -15,6 +15,8 @@ export type PortfolioTheme =
   | "editorial-slate"
   | "monolith-amber";
 
+export type WingStatus = "Active" | "Incubating" | "Expanding" | "Archived";
+
 export interface Wing {
   id: string;
   slug: string;
@@ -33,18 +35,74 @@ export interface Wing {
   mandate: string;
   focus: string[];
   tools: string[];
-  status: "Active" | "Incubating" | "Expanding";
+  status: WingStatus;
   initiativesCount: number;
 }
+
+export type TaskStatus = "Assigned" | "In Progress" | "Pending" | "Completed";
 
 export interface WingTask {
   id: string;
   wingId: string;
   title: string;
+  description?: string;
   ownerName: string;
   ownerRole: string;
-  status: "Planned" | "In Progress" | "Completed";
+  assignedBy?: string;
+  assignedByName?: string;
+  assignedTo?: string;
+  assignedToName?: string;
+  status: TaskStatus;
   dueDate: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  userId?: string;
+  username: string;
+  title: string;
+  message: string;
+  link: string;
+  isRead: boolean;
+  type: "task_assigned" | "task_overdue" | "task_pending" | "task_completed" | "general";
+  relatedTaskId?: string;
+  createdAt: string;
+}
+
+export interface UserFeaturePermissions {
+  can_assign_tasks: boolean;
+  can_approve_members: boolean;
+  can_issue_certificates: boolean;
+  can_manage_events: boolean;
+  can_moderate_content: boolean;
+  can_view_finance: boolean;
+}
+
+export type UserFeaturePermissionOverrides = Partial<UserFeaturePermissions>;
+
+export interface OrganizationSettings {
+  topTitle: string;
+  roleTitles: Record<PortalRole, string>;
+  updatedAt?: string;
+}
+
+export interface RoleHistoryEntry {
+  id: string;
+  username: string;
+  memberName: string;
+  previousRole?: string;
+  newRole?: string;
+  previousDesignation?: string;
+  newDesignation?: string;
+  previousWingId?: string;
+  newWingId?: string;
+  previousReportsTo?: string;
+  newReportsTo?: string;
+  changedBy: string;
+  note: string;
+  changedAt: string;
 }
 
 export interface AuditLog {
@@ -92,12 +150,15 @@ export interface AxonEvent {
     | "Scheduled"
     | "Completed"
     | "Registrations Open"
+    | "Cancelled"
+    | "Archived"
     | "Rejected";
   wingId: string;
   capacity: number;
   attendeeCount: number;
   submittedBy: string;
   posterImage?: string;
+  galleryUrls?: string[];
   externalRegistrationUrl?: string;
   schedule?: EventScheduleItem[];
   speaker: {
@@ -264,7 +325,11 @@ export interface AxonMember {
   /** Internal only for public visibility rules */
   supervisedWings: string[];
   reportsTo?: string;
+  reportsToUsername?: string;
   portalResponsibilities?: string;
+  featurePermissions?: UserFeaturePermissionOverrides;
+  resolvedPermissions?: UserFeaturePermissions;
+  accountStatus?: "approved" | "pending" | "removed";
   /** Salted scrypt hash stored on server only; stripped in API/SSR client props */
   passwordHash?: string;
   rbacRole: PortalRole;
@@ -316,7 +381,13 @@ export interface AxonMember {
 
 export type PublicAxonMember = Omit<
   AxonMember,
-  "passwordHash" | "reportsTo" | "supervisedWings" | "portalResponsibilities"
+  | "passwordHash"
+  | "reportsTo"
+  | "reportsToUsername"
+  | "supervisedWings"
+  | "portalResponsibilities"
+  | "featurePermissions"
+  | "resolvedPermissions"
 >;
 
 export type SafeSessionMember = Omit<AxonMember, "passwordHash">;
@@ -382,6 +453,7 @@ export interface SessionUser {
   wing: string;
   supervisedWings: string[];
   avatar: string;
+  featurePermissions?: UserFeaturePermissionOverrides;
 }
 
 export interface PaginatedResult<T> {

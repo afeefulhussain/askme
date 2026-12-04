@@ -56,6 +56,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (member.accountStatus === "removed") {
+      return NextResponse.json(
+        {
+          error:
+            "This AXON portal account has been removed or deactivated. Contact the Executive Council.",
+        },
+        { status: 403 }
+      );
+    }
+
     if (member.rbacRole === "PENDING_APPLICANT") {
       return NextResponse.json(
         {
@@ -83,6 +93,7 @@ export async function POST(req: NextRequest) {
       wing: member.wing,
       supervisedWings: member.supervisedWings || [],
       avatar: member.avatar,
+      featurePermissions: member.featurePermissions,
     };
 
     const token = signSession(sessionUser);

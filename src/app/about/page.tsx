@@ -7,16 +7,37 @@ import {
   UNIVERSITY_CHAPTERS,
   WINGS,
 } from "@/data/axonData";
+import {
+  getAllWings,
+  getOrganizationSettings,
+  getPublicMembers,
+} from "@/lib/db";
+import { sanitizePublicMember } from "@/lib/rbac";
+import { isSupabaseConfigured } from "@/lib/supabase";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "About & Governance",
   description:
-    "Institutional charter, Faculty Patron, Core Executive Council, and 11 Directorate Wings of AXON (Together We Transmit), originating at IMAC, UET Lahore.",
+    "Institutional charter, Faculty Patron, Core Executive Council, and Directorate Wings of AXON (Together We Transmit), originating at IMAC, UET Lahore.",
   alternates: { canonical: "https://askme.pk/about" },
 };
 
-export default function AboutPage() {
-  const members = Object.values(MEMBERS_PORTFOLIOS);
+export default async function AboutPage() {
+  const [wings, dbMembers, settings] = await Promise.all([
+    getAllWings(false).catch(() => WINGS),
+    getPublicMembers().catch(() => []),
+    getOrganizationSettings(),
+  ]);
+
+  const members =
+    dbMembers.length > 0 || isSupabaseConfigured()
+      ? dbMembers
+      : Object.values(MEMBERS_PORTFOLIOS)
+          .filter((m) => m.isPublic && m.rbacRole !== "PENDING_APPLICANT")
+          .map(sanitizePublicMember);
+
   const patron = members.find((m) => m.rbacRole === "ADVISOR");
   const coreCouncil = members.filter(
     (m) =>
@@ -144,7 +165,11 @@ export default function AboutPage() {
                 >
                   <div className="flex items-center justify-between text-[10px] font-mono text-ink-muted mb-1">
                     <span>{officer.memberId}</span>
-                    <span className="text-cyan-axon">{officer.designation}</span>
+                    <span className="text-cyan-axon">
+                      {officer.rbacRole === "SUPER_ADMIN"
+                        ? settings.topTitle
+                        : officer.designation}
+                    </span>
                   </div>
                   <div className="font-serif font-bold text-ink text-base">
                     {officer.name}
@@ -154,13 +179,13 @@ export default function AboutPage() {
             </div>
           </div>
 
-          {/* 11 Specialized Wings */}
+          {/* Active Specialized Wings */}
           <div className="p-6 bg-void-card border border-void-border rounded-lg">
             <div className="text-slate-700 dark:text-slate-300 uppercase tracking-wider text-[11px] font-bold mb-4">
-              THE 11 WINGS — DIRECTORS &amp; CO-DIRECTORS (22 OFFICERS)
+              DIRECTORATE WINGS ({wings.length} ACTIVE UNITS)
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
-              {WINGS.map((wing) => (
+              {wings.map((wing) => (
                 <div
                   key={wing.id}
                   className="p-4 bg-void-subtle rounded border border-void-border flex flex-col justify-between"

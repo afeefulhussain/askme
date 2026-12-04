@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleApiError } from "@/lib/apiResponse";
 import {
-  canAccessAdmin,
   canApproveEventsAndContent,
+  canOpenAdminWorkspace,
   canWriteBlogs,
-  getServerSession,
 } from "@/lib/auth";
 import {
   appendAuditLog,
@@ -13,13 +12,15 @@ import {
   moderateBlogRecord,
   queryBlogs,
 } from "@/lib/db";
+import { getAuthenticatedContext } from "@/lib/sessionContext";
 import { blogCreateSchema, blogModerationSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    const session = await getServerSession();
+    const ctx = await getAuthenticatedContext();
+    const session = ctx?.session || null;
     const scope = req.nextUrl.searchParams.get("scope");
 
     const all = await queryBlogs({ includeUnapproved: true, page: 1, limit: 50 });
@@ -32,7 +33,11 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    if (scope === "all" && session && canAccessAdmin(session.rbacRole)) {
+    if (
+      scope === "all" &&
+      ctx &&
+      canOpenAdminWorkspace(ctx.member.rbacRole, ctx.permissions)
+    ) {
       return NextResponse.json({ blogs: all.items });
     }
 
@@ -46,13 +51,14 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getServerSession();
-    if (!session || !canWriteBlogs(session.rbacRole)) {
+    const ctx = await getAuthenticatedContext();
+    if (!ctx || !canWriteBlogs(ctx.member.rbacRole)) {
       return NextResponse.json(
         { error: "Access Denied: Only approved AXON members may author articles." },
         { status: 403 }
       );
     }
+    const session = ctx.session;
 
     const member = await getMemberByUsername(session.username);
     if (!member) {
@@ -97,12 +103,15 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const session = await getServerSession();
-    if (!session || !canApproveEventsAndContent(session.rbacRole)) {
+    const ctx = await getAuthenticatedContext();
+    if (
+      !ctx ||
+      !canApproveEventsAndContent(ctx.member.rbacRole, ctx.permissions)
+    ) {
       return NextResponse.json(
         {
           error:
-            "Access Denied: Only the Super Admin may approve or reject blog articles.",
+            "Access Denied: Content moderation permission is required to approve or reject articles.",
         },
         { status: 403 }
       );
@@ -124,8 +133,8 @@ export async function PATCH(req: NextRequest) {
     const updated = await moderateBlogRecord(
       parsed.data.id,
       parsed.data.status,
-      session.name,
-      session.rbacRole
+      ctx.member.name,
+      ctx.member.rbacRole
     );
     if (!updated) {
       return NextResponse.json({ error: "Article not found." }, { status: 404 });

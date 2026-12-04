@@ -1,28 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleApiError } from "@/lib/apiResponse";
 import {
-  canAccessAdmin,
-  canApproveEventsAndContent,
   canCreateEventProposal,
-  getServerSession,
+  canOpenAdminWorkspace,
   isSuperAdmin,
 } from "@/lib/auth";
 import {
   appendAuditLog,
   createEventProposal,
+  deleteEventRecord,
   moderateEventRecord,
   paginateItems,
   queryEvents,
 } from "@/lib/db";
 import { sendEventPublishedNotice } from "@/lib/email";
 import { enqueueEmailDispatchJob } from "@/lib/jobs";
+import { getAuthenticatedContext } from "@/lib/sessionContext";
 import { eventCreateSchema, eventModerationSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    const session = await getServerSession();
+    const ctx = await getAuthenticatedContext();
+    const session = ctx?.session || null;
     const params = req.nextUrl.searchParams;
     const scope = params.get("scope");
     const q = params.get("q") || "";
@@ -31,7 +32,11 @@ export async function GET(req: NextRequest) {
     const page = Number(params.get("page") || "1") || 1;
     const limit = Number(params.get("limit") || "12") || 12;
 
-    if (scope === "all" && session && canAccessAdmin(session.rbacRole)) {
+    if (
+      scope === "all" &&
+      ctx &&
+      canOpenAdminWorkspace(ctx.member.rbacRole, ctx.permissions)
+    ) {
       const allPaged = await queryEvents({
         q,
         includeUnapproved: true,
@@ -40,15 +45,15 @@ export async function GET(req: NextRequest) {
       });
 
       const scoped =
-        isSuperAdmin(session.rbacRole) || session.rbacRole === "ADVISOR"
+        isSuperAdmin(ctx.member.rbacRole) || ctx.member.rbacRole === "ADVISOR"
           ? allPaged.items
-          : session.rbacRole === "CORE_LEAD"
+          : ctx.member.rbacRole === "CORE_LEAD"
           ? allPaged.items.filter(
               (e) =>
-                session.supervisedWings.includes(e.wingId) ||
-                e.submittedBy === session.name
+                ctx.member.supervisedWings.includes(e.wingId) ||
+                e.submittedBy === ctx.member.name
             )
-          : allPaged.items.filter((e) => e.wingId === session.wingId);
+          : allPaged.items.filter((e) => e.wingId === ctx.member.wingId);
 
       const paged = paginateItems(scoped, page, limit);
       return NextResponse.json({
@@ -58,6 +63,8 @@ export async function GET(req: NextRequest) {
         totalPages: paged.totalPages,
       });
     }
+
+    void session;
 
     const paged = await queryEvents({
       q,
@@ -81,12 +88,15 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getServerSession();
-    if (!session || !canCreateEventProposal(session.rbacRole)) {
+    const ctx = await getAuthenticatedContext();
+    if (
+      !ctx ||
+      !canCreateEventProposal(ctx.member.rbacRole, ctx.permissions)
+    ) {
       return NextResponse.json(
         {
           error:
-            "Access Denied: Only Core Team Leads, Advisor, or Super Admin may submit event proposals.",
+            "Access Denied: Event management permission is disabled for this account.",
         },
         { status: 403 }
       );
@@ -103,9 +113,10 @@ export async function POST(req: NextRequest) {
 
     const d = parsed.data;
     if (
-      session.rbacRole === "CORE_LEAD" &&
-      session.supervisedWings.length > 0 &&
-      !session.supervisedWings.includes(d.wingId)
+      ctx.member.rbacRole === "CORE_LEAD" &&
+      ctx.member.supervisedWings.length > 0 &&
+      !ctx.member.supervisedWings.includes("all") &&
+      !ctx.member.supervisedWings.includes(d.wingId)
     ) {
       return NextResponse.json(
         {
@@ -117,7 +128,7 @@ export async function POST(req: NextRequest) {
     }
 
     const event = await createEventProposal(
-      session.name,
+      ctx.member.name,
       {
         title: d.title,
         category: d.category,
@@ -133,6 +144,7 @@ export async function POST(req: NextRequest) {
         description: d.description,
         curriculum: d.curriculum,
         posterImage: d.posterImage,
+        galleryUrls: d.galleryUrls,
         externalRegistrationUrl: d.externalRegistrationUrl,
         schedule: d.schedule,
       },
@@ -140,8 +152,8 @@ export async function POST(req: NextRequest) {
     );
 
     await appendAuditLog(
-      session.name,
-      session.rbacRole,
+      ctx.member.name,
+      ctx.member.rbacRole,
       "EVENT_PROPOSAL_SUBMITTED",
       `${event.title} (${event.status})`
     );
@@ -154,12 +166,16 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const session = await getServerSession();
-    if (!session || !canApproveEventsAndContent(session.rbacRole)) {
+    const ctx = await getAuthenticatedContext();
+    const canModerateEvents =
+      ctx &&
+      (isSuperAdmin(ctx.member.rbacRole) ||
+        ctx.member.featurePermissions?.can_manage_events === true);
+    if (!ctx || !canModerateEvents) {
       return NextResponse.json(
         {
           error:
-            "Access Denied: Only the Super Admin may approve or reject event proposals.",
+            "Access Denied: Only the Super Admin or delegated Event Manager may publish, cancel, or archive events.",
         },
         { status: 403 }
       );
@@ -179,8 +195,8 @@ export async function PATCH(req: NextRequest) {
     const updated = await moderateEventRecord(
       parsed.data.id,
       parsed.data.status,
-      session.name,
-      session.rbacRole
+      ctx.member.name,
+      ctx.member.rbacRole
     );
     if (!updated) {
       return NextResponse.json({ error: "Event not found." }, { status: 404 });
@@ -205,5 +221,44 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ event: updated });
   } catch (err) {
     return handleApiError(err, "Failed to moderate event proposal.");
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const ctx = await getAuthenticatedContext();
+    if (!ctx || !isSuperAdmin(ctx.member.rbacRole)) {
+      return NextResponse.json(
+        {
+          error:
+            "Forbidden: Hard deleting events is blocked for non-super-admins. Use Cancelled or Archived status instead.",
+        },
+        { status: 403 }
+      );
+    }
+
+    let id = req.nextUrl.searchParams.get("id") || "";
+    if (!id) {
+      const body = (await req.json().catch(() => ({}))) as { id?: string };
+      id = (body.id || "").trim();
+    }
+    if (!id) {
+      return NextResponse.json(
+        { error: "Event id is required." },
+        { status: 400 }
+      );
+    }
+
+    const deleted = await deleteEventRecord(
+      id,
+      ctx.member.name,
+      ctx.member.rbacRole
+    );
+    if (!deleted) {
+      return NextResponse.json({ error: "Event not found." }, { status: 404 });
+    }
+    return NextResponse.json({ deleted: true, id });
+  } catch (err) {
+    return handleApiError(err, "Failed to delete event.");
   }
 }

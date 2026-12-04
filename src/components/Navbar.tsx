@@ -10,9 +10,10 @@ import {
   X,
   ArrowUpRight,
   Users,
+  Bell,
 } from "lucide-react";
-import type { SessionUser } from "@/lib/types";
-import { canAccessAdmin, canAccessDashboard } from "@/lib/rbac";
+import type { SessionUser, UserFeaturePermissions } from "@/lib/types";
+import { canAccessDashboard, canOpenAdminWorkspace } from "@/lib/rbac";
 import AxonMark from "@/components/AxonMark";
 import LogoutButton from "@/components/LogoutButton";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -22,6 +23,10 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [utilitiesOpen, setUtilitiesOpen] = useState(false);
   const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
+  const [permissions, setPermissions] = useState<UserFeaturePermissions | null>(
+    null
+  );
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const fetchSession = useCallback(async () => {
@@ -31,11 +36,27 @@ export default function Navbar() {
         const data = (await res.json()) as {
           authenticated: boolean;
           user: SessionUser | null;
+          permissions?: UserFeaturePermissions | null;
         };
-        setSessionUser(data.authenticated ? data.user : null);
+        const user = data.authenticated ? data.user : null;
+        setSessionUser(user);
+        setPermissions(data.authenticated ? data.permissions || null : null);
+        if (user && canAccessDashboard(user.rbacRole)) {
+          const notifRes = await fetch("/api/notifications", {
+            cache: "no-store",
+          }).catch(() => null);
+          if (notifRes?.ok) {
+            const nd = (await notifRes.json()) as { unreadCount?: number };
+            setUnreadNotifications(nd.unreadCount || 0);
+          }
+        } else {
+          setUnreadNotifications(0);
+        }
       }
     } catch {
       setSessionUser(null);
+      setPermissions(null);
+      setUnreadNotifications(0);
     }
   }, []);
 
@@ -203,13 +224,29 @@ export default function Navbar() {
             {sessionUser && canAccessDashboard(sessionUser.rbacRole) ? (
               <div className="flex items-center gap-2">
                 <Link
+                  href="/dashboard?tab=notifications"
+                  aria-label="Workspace notifications"
+                  className="relative p-2 rounded-lg border border-void-border/80 text-ink hover:border-cyan-axon transition-colors"
+                >
+                  <Bell className="w-4 h-4 text-cyan-axon" />
+                  {unreadNotifications > 0 && (
+                    <span className="absolute -top-1 -right-1 px-1.5 py-0.5 rounded-full bg-cyan-axon text-white dark:text-[#0A0D14] text-[9px] font-bold leading-none">
+                      {unreadNotifications}
+                    </span>
+                  )}
+                </Link>
+                <Link
                   href={
-                    canAccessAdmin(sessionUser.rbacRole) ? "/admin" : "/dashboard"
+                    canOpenAdminWorkspace(sessionUser.rbacRole, permissions)
+                      ? "/admin"
+                      : "/dashboard"
                   }
                   className="px-4 py-2 text-[13px] font-medium text-white dark:text-[#0A0D14] bg-[#0F172A] dark:bg-white hover:opacity-90 rounded-lg transition-opacity inline-flex items-center gap-1.5"
                 >
                   <span>
-                    {canAccessAdmin(sessionUser.rbacRole) ? "Console" : "Dashboard"}
+                    {canOpenAdminWorkspace(sessionUser.rbacRole, permissions)
+                      ? "Console"
+                      : "Dashboard"}
                   </span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </Link>
@@ -310,12 +347,14 @@ export default function Navbar() {
               <div className="flex flex-col gap-2">
                 <Link
                   href={
-                    canAccessAdmin(sessionUser.rbacRole) ? "/admin" : "/dashboard"
+                    canOpenAdminWorkspace(sessionUser.rbacRole, permissions)
+                      ? "/admin"
+                      : "/dashboard"
                   }
                   onClick={() => setMobileMenuOpen(false)}
                   className="block w-full py-2.5 text-center text-sm bg-[#0F172A] dark:bg-white text-white dark:text-[#0A0D14] font-medium rounded-lg"
                 >
-                  {canAccessAdmin(sessionUser.rbacRole)
+                  {canOpenAdminWorkspace(sessionUser.rbacRole, permissions)
                     ? "Open Console"
                     : "Open Dashboard"}
                 </Link>

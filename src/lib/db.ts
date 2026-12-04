@@ -11,13 +11,17 @@ import type {
   EventScheduleItem,
   FinanceRecord,
   MembershipApplication,
+  NotificationItem,
+  OrganizationSettings,
   PaginatedResult,
   PortalRole,
   PortfolioTheme,
   Project,
   PublicAxonMember,
+  RoleHistoryEntry,
   SafeSessionMember,
   SessionUser,
+  UserFeaturePermissionOverrides,
   VerifiedCertificate,
   Wing,
   WingTask,
@@ -37,7 +41,14 @@ import {
   WINGS,
 } from "@/data/axonData";
 import { deriveInitialPassword, hashPassword } from "@/lib/auth";
-import { sanitizePublicMember, sanitizeSessionMember } from "@/lib/rbac";
+import {
+  DEFAULT_ORGANIZATION_SETTINGS,
+  DEFAULT_ROLE_TITLES,
+  normalizeTaskStatus,
+  resolveFeaturePermissions,
+  sanitizePublicMember,
+  sanitizeSessionMember,
+} from "@/lib/rbac";
 import {
   DB_PROJECTIONS,
   getSupabaseAdmin,
@@ -244,6 +255,9 @@ export async function ensureDatabaseSeeded(): Promise<void> {
 
       // 2. Seed all 29 council & directorate users + member_profiles + wing_assignments
       const seededUsers = Object.values(MEMBERS_PORTFOLIOS);
+      const usernameByDisplayName = new Map<string, string>(
+        seededUsers.map((u) => [u.name.toLowerCase(), u.username.toLowerCase()])
+      );
       const userRows = seededUsers.map((m) => ({
         name: m.name,
         email: m.email.toLowerCase(),
@@ -260,7 +274,11 @@ export async function ensureDatabaseSeeded(): Promise<void> {
         wing_name: m.wing,
         supervised_wings: m.supervisedWings || [],
         reports_to: m.reportsTo || null,
+        reports_to_username: m.reportsTo
+          ? usernameByDisplayName.get(m.reportsTo.toLowerCase()) || null
+          : null,
         portal_responsibilities: m.portalResponsibilities || null,
+        feature_permissions: {},
         university_chapter: m.chapter,
         roll_number: m.rollNumber || null,
         department: m.department || null,
@@ -360,6 +378,7 @@ export async function ensureDatabaseSeeded(): Promise<void> {
             attendee_count: e.attendeeCount,
             submitted_by: e.submittedBy,
             poster_image: e.posterImage || null,
+            gallery_urls: e.galleryUrls || [],
             external_registration_url: e.externalRegistrationUrl || null,
             schedule: e.schedule || [],
             speaker: e.speaker,
@@ -461,12 +480,25 @@ export async function ensureDatabaseSeeded(): Promise<void> {
             id: t.id,
             wing_id: t.wingId,
             title: t.title,
+            description: t.description || "",
             owner_name: t.ownerName,
             owner_role: t.ownerRole,
+            assigned_by: t.assignedBy || "",
+            assigned_by_name: t.assignedByName || "",
+            assigned_to: t.assignedTo || "",
+            assigned_to_name: t.assignedToName || t.ownerName,
             status: t.status,
             due_date: t.dueDate,
           })),
           { onConflict: "id" }
+        ),
+        sb.from("organization_settings").upsert(
+          {
+            id: "default",
+            top_title: DEFAULT_ORGANIZATION_SETTINGS.topTitle,
+            role_titles: DEFAULT_ORGANIZATION_SETTINGS.roleTitles,
+          },
+          { onConflict: "id", ignoreDuplicates: true }
         ),
         sb.from("finance_records").upsert(
           INITIAL_FINANCE_RECORDS.map((f) => ({
@@ -552,6 +584,13 @@ function mapMemberRow(
   const ghUser = String(userRow.github_username || "");
   const designation = String(userRow.designation || "Member");
   const category = (userRow.category as AxonMember["category"]) || "Member";
+  const rbacRole = userRow.role as PortalRole;
+  const wingId = String(userRow.wing_id || "technical");
+  const featurePermissions =
+    userRow.feature_permissions &&
+    typeof userRow.feature_permissions === "object"
+      ? (userRow.feature_permissions as UserFeaturePermissionOverrides)
+      : undefined;
 
   return {
     username: String(userRow.username),
@@ -567,15 +606,28 @@ function mapMemberRow(
       ? (userRow.supervised_wings as string[])
       : [],
     reportsTo: userRow.reports_to ? String(userRow.reports_to) : undefined,
+    reportsToUsername: userRow.reports_to_username
+      ? String(userRow.reports_to_username)
+      : undefined,
     portalResponsibilities: userRow.portal_responsibilities
       ? String(userRow.portal_responsibilities)
       : undefined,
+    featurePermissions,
+    resolvedPermissions: resolveFeaturePermissions(
+      rbacRole,
+      wingId,
+      featurePermissions
+    ),
+    accountStatus:
+      userRow.status === "removed" || userRow.status === "pending"
+        ? (userRow.status as "removed" | "pending")
+        : "approved",
     ...(includePasswordHash && userRow.password_hash
       ? { passwordHash: String(userRow.password_hash) }
       : {}),
-    rbacRole: userRow.role as PortalRole,
+    rbacRole,
     wing: String(userRow.wing_name || ""),
-    wingId: String(userRow.wing_id || "technical"),
+    wingId,
     chapter: String(userRow.university_chapter || "IMAC, UET Lahore"),
     rollNumber: userRow.roll_number ? String(userRow.roll_number) : undefined,
     department: userRow.department ? String(userRow.department) : undefined,
@@ -640,6 +692,9 @@ function mapEventRow(r: Record<string, unknown>): AxonEvent {
     attendeeCount: Number(r.attendee_count || 0),
     submittedBy: String(r.submitted_by),
     posterImage: r.poster_image ? String(r.poster_image) : undefined,
+    galleryUrls: Array.isArray(r.gallery_urls)
+      ? (r.gallery_urls as string[])
+      : [],
     externalRegistrationUrl: r.external_registration_url
       ? String(r.external_registration_url)
       : undefined,
@@ -864,13 +919,24 @@ export async function clearOtpChallenge(email: string): Promise<void> {
 /* Members, Users, Auth & Profiles                                            */
 /* -------------------------------------------------------------------------- */
 
-export async function getAllWings(): Promise<Wing[]> {
+export async function getAllWings(includeArchived = false): Promise<Wing[]> {
   const sb = getSupabaseAdmin();
-  if (!sb) return WINGS;
+  if (!sb) {
+    return includeArchived
+      ? WINGS
+      : WINGS.filter((w) => w.status !== "Archived");
+  }
   await ensureDatabaseSeeded();
   const { data } = await sb.from("wings").select(DB_PROJECTIONS.WING);
-  if (!data || data.length === 0) return WINGS;
-  return data.map((r) => mapWingRow(r as unknown as Record<string, unknown>));
+  if (!data || data.length === 0) {
+    return includeArchived
+      ? WINGS
+      : WINGS.filter((w) => w.status !== "Archived");
+  }
+  const list = data.map((r) => mapWingRow(r as unknown as Record<string, unknown>));
+  return includeArchived
+    ? list
+    : list.filter((w) => w.status !== "Archived");
 }
 
 export async function getMemberByUsername(
@@ -1026,7 +1092,41 @@ export async function getAllMembersSafe(): Promise<PublicAxonMember[]> {
 
 export async function getPublicMembers(): Promise<PublicAxonMember[]> {
   const members = await getAllMembersSafe();
-  return members.filter((m) => m.isPublic);
+  return members.filter((m) => m.isPublic && m.accountStatus !== "removed");
+}
+
+export async function getAllSessionMembers(): Promise<SafeSessionMember[]> {
+  const sb = getSupabaseAdmin();
+  if (!sb) {
+    return Object.values(MEMBERS_PORTFOLIOS).map((m) => ({
+      ...sanitizeSessionMember(m),
+      resolvedPermissions: resolveFeaturePermissions(
+        m.rbacRole,
+        m.wingId,
+        m.featurePermissions
+      ),
+      accountStatus: "approved",
+    }));
+  }
+  await ensureDatabaseSeeded();
+
+  const [{ data: users }, { data: profiles }] = await Promise.all([
+    sb.from("users").select(DB_PROJECTIONS.USER_SAFE),
+    sb.from("member_profiles").select(DB_PROJECTIONS.MEMBER_PROFILE),
+  ]);
+
+  if (!users) return [];
+  const profileMap = new Map<string, Record<string, unknown>>();
+  for (const p of profiles || []) {
+    const row = p as unknown as Record<string, unknown>;
+    profileMap.set(String(row.user_id), row);
+  }
+
+  return users.map((u) => {
+    const row = u as unknown as Record<string, unknown>;
+    const member = mapMemberRow(row, profileMap.get(String(row.id)), false);
+    return sanitizeSessionMember(member);
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1135,8 +1235,17 @@ export async function reviewApplication(input: {
     }
     generatedUsername = baseUsername;
 
-    const wingObj = WINGS.find((w) => w.id === targetWing);
+    const allWings = await getAllWings(true);
+    const wingObj = allWings.find((w) => w.id === targetWing);
     const wingName = wingObj?.name || targetWing;
+    const isDirectorTier =
+      assignedRole === "DIRECTOR" || assignedRole === "CO_DIRECTOR";
+    const defaultReportsToName = isDirectorTier
+      ? wingObj?.reportsTo || null
+      : wingObj?.lead || null;
+    const defaultReportsToUsername = isDirectorTier
+      ? wingObj?.reportsToUsername || null
+      : wingObj?.leadUsername || null;
     issuedInitialPassword = deriveInitialPassword(baseUsername, generatedMemberId);
     const parsedSkills = (app.skillsInput || "")
       .split(",")
@@ -1164,14 +1273,20 @@ export async function reviewApplication(input: {
               ? "Co-Director"
               : assignedRole === "CORE_LEAD"
               ? "Core Lead"
-              : "Member Engineer",
+              : "Member",
           category:
             assignedRole === "DIRECTOR" || assignedRole === "CO_DIRECTOR"
               ? "Directorate"
+              : assignedRole === "CORE_LEAD"
+              ? "Core"
               : "Member",
+          wing_id: targetWing,
+          wing_name: wingName,
           supervised_wings:
             assignedRole === "CORE_LEAD" ? [targetWing] : [],
-          reports_to: wingObj?.reportsTo || null,
+          reports_to: defaultReportsToName,
+          reports_to_username: defaultReportsToUsername,
+          feature_permissions: {},
           university_chapter: app.university,
           roll_number: app.rollNumber || null,
           department: app.department || null,
@@ -1511,6 +1626,7 @@ export async function createEventProposal(
     description: string;
     curriculum: string[];
     posterImage?: string;
+    galleryUrls?: string[];
     externalRegistrationUrl?: string;
     schedule?: EventScheduleItem[];
   },
@@ -1544,6 +1660,7 @@ export async function createEventProposal(
       attendee_count: 0,
       submitted_by: submittedBy,
       poster_image: input.posterImage || "/assets/poster-launch.png",
+      gallery_urls: (input.galleryUrls || []).filter(Boolean),
       external_registration_url: input.externalRegistrationUrl || null,
       schedule: input.schedule || [],
       speaker: {
@@ -1553,7 +1670,7 @@ export async function createEventProposal(
       },
       description: input.description,
       curriculum: input.curriculum,
-      registration_url: `/events/${slug}`,
+      registration_url: input.externalRegistrationUrl || `/events/${slug}`,
     })
     .select(DB_PROJECTIONS.EVENT)
     .single();
@@ -1589,6 +1706,31 @@ export async function moderateEventRecord(
     );
   }
   return evt;
+}
+
+export async function deleteEventRecord(
+  id: string,
+  actorName: string,
+  actorRole: PortalRole
+): Promise<boolean> {
+  const sb = requireAdminClient();
+  const { data: existing } = await sb
+    .from("events")
+    .select("id,title")
+    .eq("id", id)
+    .maybeSingle();
+  if (!existing) return false;
+  const { error } = await sb.from("events").delete().eq("id", id);
+  if (error) {
+    throw new Error(error.message);
+  }
+  await appendAuditLog(
+    actorName,
+    actorRole,
+    "EVENT_HARD_DELETED",
+    `${String(existing.title)} (${id})`
+  );
+  return true;
 }
 
 export async function createEventRsvpRecord(input: {
@@ -1850,6 +1992,73 @@ export async function toggleCertificateStatus(
       actorRole,
       `CERTIFICATE_${nextStatus.toUpperCase()}`,
       cleanCode
+    );
+  }
+  return mapCertRow(updated as unknown as Record<string, unknown>);
+}
+
+export async function updateCertificateRecord(
+  input: {
+    certCode: string;
+    recipientName?: string;
+    eventOrRole?: string;
+    memberId?: string;
+    issueDate?: string;
+    type?: VerifiedCertificate["type"];
+    status?: VerifiedCertificate["status"];
+  },
+  actorName?: string,
+  actorRole?: PortalRole
+): Promise<VerifiedCertificate | null> {
+  const sb = requireAdminClient();
+  const cleanCode = input.certCode.trim().toUpperCase();
+  const { data: existing } = await sb
+    .from("certificates")
+    .select(DB_PROJECTIONS.CERTIFICATE)
+    .eq("cert_code", cleanCode)
+    .maybeSingle();
+
+  if (!existing) return null;
+
+  const recipientName =
+    input.recipientName?.trim() || String(existing.recipient_name);
+  const eventOrRole =
+    input.eventOrRole?.trim() || String(existing.event_or_role);
+  const issueDate = input.issueDate?.trim() || String(existing.issue_date);
+
+  const patch: Record<string, unknown> = {
+    recipient_name: recipientName,
+    event_or_role: eventOrRole,
+    issue_date: issueDate,
+    audit_hash: computeAuditHash(`${cleanCode}:${recipientName}:${issueDate}`),
+  };
+  if (input.memberId !== undefined) {
+    patch.member_id = input.memberId.trim() || null;
+  }
+  if (input.type !== undefined) {
+    patch.certificate_type = input.type;
+  }
+  if (input.status !== undefined) {
+    patch.status = input.status;
+  }
+
+  const { data: updated, error } = await sb
+    .from("certificates")
+    .update(patch)
+    .eq("cert_code", cleanCode)
+    .select(DB_PROJECTIONS.CERTIFICATE)
+    .single();
+
+  if (error || !updated) {
+    throw new Error(error?.message || "Failed to update certificate metadata.");
+  }
+
+  if (actorName && actorRole) {
+    await appendAuditLog(
+      actorName,
+      actorRole,
+      "CERTIFICATE_UPDATED",
+      `${cleanCode} -> ${recipientName}`
     );
   }
   return mapCertRow(updated as unknown as Record<string, unknown>);
@@ -2150,24 +2359,60 @@ export async function getEndorsements(username?: string): Promise<Endorsement[]>
   }));
 }
 
+function mapTaskRow(t: Record<string, unknown>): WingTask {
+  return {
+    id: String(t.id),
+    wingId: String(t.wing_id),
+    title: String(t.title),
+    description: t.description ? String(t.description) : "",
+    ownerName: String(t.owner_name || t.assigned_to_name || ""),
+    ownerRole: String(t.owner_role || "Member"),
+    assignedBy: t.assigned_by ? String(t.assigned_by) : undefined,
+    assignedByName: t.assigned_by_name ? String(t.assigned_by_name) : undefined,
+    assignedTo: t.assigned_to ? String(t.assigned_to) : undefined,
+    assignedToName: t.assigned_to_name
+      ? String(t.assigned_to_name)
+      : t.owner_name
+      ? String(t.owner_name)
+      : undefined,
+    status: normalizeTaskStatus(String(t.status || "Assigned")),
+    dueDate: String(t.due_date),
+    createdAt: t.created_at ? String(t.created_at) : undefined,
+    updatedAt: t.updated_at ? String(t.updated_at) : undefined,
+  };
+}
+
 export async function createWingTaskRecord(input: {
   wingId: string;
   title: string;
+  description?: string;
   ownerName: string;
   ownerRole: string;
+  assignedBy?: string;
+  assignedByName?: string;
+  assignedTo?: string;
+  assignedToName?: string;
   dueDate: string;
 }): Promise<WingTask> {
   const sb = requireAdminClient();
+  const nowIso = new Date().toISOString();
   const { data, error } = await sb
     .from("tasks")
     .insert({
-      id: `task-${Date.now()}`,
+      id: `task-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       wing_id: input.wingId,
       title: input.title,
-      owner_name: input.ownerName,
+      description: input.description || "",
+      owner_name: input.assignedToName || input.ownerName,
       owner_role: input.ownerRole,
-      status: "Planned",
+      assigned_by: (input.assignedBy || "").toLowerCase(),
+      assigned_by_name: input.assignedByName || "",
+      assigned_to: (input.assignedTo || "").toLowerCase(),
+      assigned_to_name: input.assignedToName || input.ownerName,
+      status: "Assigned",
       due_date: input.dueDate,
+      created_at: nowIso,
+      updated_at: nowIso,
     })
     .select(DB_PROJECTIONS.TASK)
     .single();
@@ -2176,59 +2421,582 @@ export async function createWingTaskRecord(input: {
     throw new Error(error?.message || "Failed to create task.");
   }
 
-  return {
-    id: String(data.id),
-    wingId: String(data.wing_id),
-    title: String(data.title),
-    ownerName: String(data.owner_name),
-    ownerRole: String(data.owner_role),
-    status: data.status as WingTask["status"],
-    dueDate: String(data.due_date),
-  };
+  return mapTaskRow(data as unknown as Record<string, unknown>);
 }
 
 export async function updateWingTaskStatus(
   id: string,
-  status: WingTask["status"]
+  status?: WingTask["status"],
+  description?: string
 ): Promise<WingTask | null> {
   const sb = requireAdminClient();
+  const patch: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+  if (status) patch.status = normalizeTaskStatus(status);
+  if (description !== undefined) patch.description = description;
+
   const { data } = await sb
     .from("tasks")
-    .update({ status })
+    .update(patch)
     .eq("id", id)
     .select(DB_PROJECTIONS.TASK)
     .maybeSingle();
 
   if (!data) return null;
-  return {
-    id: String(data.id),
-    wingId: String(data.wing_id),
-    title: String(data.title),
-    ownerName: String(data.owner_name),
-    ownerRole: String(data.owner_role),
-    status: data.status as WingTask["status"],
-    dueDate: String(data.due_date),
-  };
+  return mapTaskRow(data as unknown as Record<string, unknown>);
 }
 
 export async function getWingTasks(): Promise<WingTask[]> {
   const sb = getSupabaseAdmin();
-  if (!sb) return [];
+  if (!sb) return INITIAL_WING_TASKS;
   await ensureDatabaseSeeded();
   const { data } = await sb
     .from("tasks")
     .select(DB_PROJECTIONS.TASK)
     .order("created_at", { ascending: false });
 
-  return (data || []).map((t) => ({
-    id: String(t.id),
-    wingId: String(t.wing_id),
-    title: String(t.title),
-    ownerName: String(t.owner_name),
-    ownerRole: String(t.owner_role),
-    status: t.status as WingTask["status"],
-    dueDate: String(t.due_date),
+  return (data || []).map((t) =>
+    mapTaskRow(t as unknown as Record<string, unknown>)
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Notifications & Overdue Task Reminders                                     */
+/* -------------------------------------------------------------------------- */
+
+function mapNotificationRow(n: Record<string, unknown>): NotificationItem {
+  return {
+    id: String(n.id),
+    userId: n.user_id ? String(n.user_id) : undefined,
+    username: String(n.username || ""),
+    title: String(n.title),
+    message: String(n.message),
+    link: String(n.link || "/dashboard"),
+    isRead: Boolean(n.is_read),
+    type: (n.notification_type as NotificationItem["type"]) || "general",
+    relatedTaskId: n.related_task_id ? String(n.related_task_id) : undefined,
+    createdAt: String(n.created_at || new Date().toISOString()),
+  };
+}
+
+export async function createNotificationRecord(input: {
+  username: string;
+  userId?: string;
+  title: string;
+  message: string;
+  link?: string;
+  type?: NotificationItem["type"];
+  relatedTaskId?: string;
+  idOverride?: string;
+  ignoreDuplicates?: boolean;
+}): Promise<NotificationItem | null> {
+  const sb = getSupabaseAdmin();
+  if (!sb) return null;
+  const cleanUsername = input.username.trim().toLowerCase();
+  if (!cleanUsername) return null;
+
+  let resolvedUserId = input.userId;
+  if (!resolvedUserId) {
+    const { data: u } = await sb
+      .from("users")
+      .select("id")
+      .ilike("username", cleanUsername)
+      .maybeSingle();
+    if (u?.id) resolvedUserId = String(u.id);
+  }
+
+  const id =
+    input.idOverride ||
+    `notif-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+
+  const payload = {
+    id,
+    user_id: resolvedUserId || null,
+    username: cleanUsername,
+    title: input.title,
+    message: input.message,
+    link: input.link || "/dashboard?tab=tasks",
+    is_read: false,
+    notification_type: input.type || "general",
+    related_task_id: input.relatedTaskId || null,
+  };
+
+  if (input.idOverride) {
+    const { data } = await sb
+      .from("notifications")
+      .upsert(payload, {
+        onConflict: "id",
+        ignoreDuplicates: input.ignoreDuplicates ?? true,
+      })
+      .select(DB_PROJECTIONS.NOTIFICATION)
+      .maybeSingle();
+    return data
+      ? mapNotificationRow(data as unknown as Record<string, unknown>)
+      : null;
+  }
+
+  const { data } = await sb
+    .from("notifications")
+    .insert(payload)
+    .select(DB_PROJECTIONS.NOTIFICATION)
+    .maybeSingle();
+  return data
+    ? mapNotificationRow(data as unknown as Record<string, unknown>)
+    : null;
+}
+
+export async function syncOverdueTaskReminders(
+  username: string,
+  tasks: WingTask[]
+): Promise<void> {
+  const sb = getSupabaseAdmin();
+  if (!sb || !username) return;
+  const today = new Date().toISOString().split("T")[0];
+  const cleanUser = username.trim().toLowerCase();
+
+  const dueTasks = tasks.filter(
+    (t) =>
+      (t.assignedTo || "").toLowerCase() === cleanUser &&
+      t.status !== "Completed" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(t.dueDate) &&
+      t.dueDate <= today
+  );
+
+  if (dueTasks.length === 0) return;
+  const { data: u } = await sb
+    .from("users")
+    .select("id")
+    .ilike("username", cleanUser)
+    .maybeSingle();
+  const userId = u?.id ? String(u.id) : undefined;
+
+  await Promise.all(
+    dueTasks.slice(0, 8).map((t) =>
+      createNotificationRecord({
+        idOverride: `notif-overdue-${t.id}-${today}`,
+        ignoreDuplicates: true,
+        username: cleanUser,
+        userId,
+        title:
+          t.dueDate < today
+            ? "Overdue Task Reminder"
+            : "Task Due Today",
+        message: `"${t.title}" (${t.status}) was due ${t.dueDate}.`,
+        link: "/dashboard?tab=tasks",
+        type: "task_overdue",
+        relatedTaskId: t.id,
+      }).catch(() => null)
+    )
+  );
+}
+
+export async function getUserNotifications(
+  username: string,
+  limit = 40
+): Promise<NotificationItem[]> {
+  const sb = getSupabaseAdmin();
+  if (!sb) return [];
+  const cleanUser = username.trim().toLowerCase();
+  const { data } = await sb
+    .from("notifications")
+    .select(DB_PROJECTIONS.NOTIFICATION)
+    .ilike("username", cleanUser)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  return (data || []).map((n) =>
+    mapNotificationRow(n as unknown as Record<string, unknown>)
+  );
+}
+
+export async function markNotificationsRead(
+  username: string,
+  opts: { id?: string; markAllRead?: boolean }
+): Promise<void> {
+  const sb = requireAdminClient();
+  const cleanUser = username.trim().toLowerCase();
+  if (opts.markAllRead) {
+    await sb
+      .from("notifications")
+      .update({ is_read: true })
+      .ilike("username", cleanUser)
+      .eq("is_read", false);
+    return;
+  }
+  if (opts.id) {
+    await sb
+      .from("notifications")
+      .update({ is_read: true })
+      .eq("id", opts.id)
+      .ilike("username", cleanUser);
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Dynamic Governance, Directorates CRUD, Titles & Tenure History             */
+/* -------------------------------------------------------------------------- */
+
+export async function getOrganizationSettings(): Promise<OrganizationSettings> {
+  const sb = getSupabaseAdmin();
+  if (!sb) return DEFAULT_ORGANIZATION_SETTINGS;
+  await ensureDatabaseSeeded();
+  const { data } = await sb
+    .from("organization_settings")
+    .select(DB_PROJECTIONS.ORG_SETTINGS)
+    .eq("id", "default")
+    .maybeSingle();
+
+  if (!data) return DEFAULT_ORGANIZATION_SETTINGS;
+  const rawTitles =
+    data.role_titles && typeof data.role_titles === "object"
+      ? (data.role_titles as Record<string, string>)
+      : {};
+  return {
+    topTitle: String(data.top_title || DEFAULT_ORGANIZATION_SETTINGS.topTitle),
+    roleTitles: {
+      ...DEFAULT_ROLE_TITLES,
+      ...rawTitles,
+      SUPER_ADMIN: String(
+        data.top_title ||
+          rawTitles.SUPER_ADMIN ||
+          DEFAULT_ORGANIZATION_SETTINGS.topTitle
+      ),
+    } as Record<PortalRole, string>,
+    updatedAt: data.updated_at ? String(data.updated_at) : undefined,
+  };
+}
+
+export async function updateOrganizationSettings(
+  input: { topTitle: string; roleTitles: Record<string, string> },
+  actorName: string,
+  actorRole: PortalRole
+): Promise<OrganizationSettings> {
+  const sb = requireAdminClient();
+  const cleanTop = input.topTitle.trim() || "President";
+  const mergedTitles: Record<string, string> = {
+    ...DEFAULT_ROLE_TITLES,
+    ...input.roleTitles,
+    SUPER_ADMIN: cleanTop,
+  };
+
+  const { data, error } = await sb
+    .from("organization_settings")
+    .upsert(
+      {
+        id: "default",
+        top_title: cleanTop,
+        role_titles: mergedTitles,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" }
+    )
+    .select(DB_PROJECTIONS.ORG_SETTINGS)
+    .single();
+
+  if (error || !data) {
+    throw new Error(error?.message || "Failed to save organization titles.");
+  }
+
+  await appendAuditLog(
+    actorName,
+    actorRole,
+    "ORG_TITLES_UPDATED",
+    `Top Title: ${cleanTop}`
+  );
+
+  return {
+    topTitle: String(data.top_title),
+    roleTitles: mergedTitles as Record<PortalRole, string>,
+    updatedAt: data.updated_at ? String(data.updated_at) : undefined,
+  };
+}
+
+export async function getRoleHistory(limit = 60): Promise<RoleHistoryEntry[]> {
+  const sb = getSupabaseAdmin();
+  if (!sb) return [];
+  const { data } = await sb
+    .from("role_history")
+    .select(DB_PROJECTIONS.ROLE_HISTORY)
+    .order("changed_at", { ascending: false })
+    .limit(limit);
+
+  return (data || []).map((r) => ({
+    id: String(r.id),
+    username: String(r.username),
+    memberName: String(r.member_name),
+    previousRole: r.previous_role ? String(r.previous_role) : undefined,
+    newRole: r.new_role ? String(r.new_role) : undefined,
+    previousDesignation: r.previous_designation
+      ? String(r.previous_designation)
+      : undefined,
+    newDesignation: r.new_designation ? String(r.new_designation) : undefined,
+    previousWingId: r.previous_wing_id ? String(r.previous_wing_id) : undefined,
+    newWingId: r.new_wing_id ? String(r.new_wing_id) : undefined,
+    previousReportsTo: r.previous_reports_to
+      ? String(r.previous_reports_to)
+      : undefined,
+    newReportsTo: r.new_reports_to ? String(r.new_reports_to) : undefined,
+    changedBy: String(r.changed_by),
+    note: String(r.note || ""),
+    changedAt: String(r.changed_at),
   }));
+}
+
+export async function upsertDirectorateRecord(
+  input: {
+    id?: string;
+    name: string;
+    directorate: string;
+    code: string;
+    leadUsername?: string;
+    coLeadUsername?: string;
+    reportsToUsername?: string;
+    tagline: string;
+    mandate: string;
+    focus: string[];
+    tools: string[];
+    status: Wing["status"];
+    initiativesCount?: number;
+  },
+  actorName: string,
+  actorRole: PortalRole
+): Promise<Wing> {
+  const sb = requireAdminClient();
+  const id = input.id ? slugify(input.id) : slugify(input.name);
+  if (!id) throw new Error("Valid wing identifier or name is required.");
+
+  const members = await getAllSessionMembers();
+  const resolveName = (uname?: string) => {
+    const clean = (uname || "").trim().toLowerCase();
+    if (!clean) return { name: "TBD", username: "" };
+    const found = members.find((m) => m.username.toLowerCase() === clean);
+    return found
+      ? { name: found.name, username: found.username }
+      : { name: clean, username: clean };
+  };
+
+  const lead = resolveName(input.leadUsername);
+  const coLead = resolveName(input.coLeadUsername);
+  const reportsTo = resolveName(input.reportsToUsername);
+
+  const { data, error } = await sb
+    .from("wings")
+    .upsert(
+      {
+        id,
+        slug: id,
+        name: input.name.trim(),
+        directorate: input.directorate.trim(),
+        code: input.code.trim().toUpperCase(),
+        lead: lead.name,
+        lead_username: lead.username,
+        co_lead: coLead.name,
+        co_lead_username: coLead.username,
+        reports_to: reportsTo.name,
+        reports_to_username: reportsTo.username,
+        role_summary: `Director of ${input.name.trim()}`,
+        tagline: input.tagline.trim(),
+        mandate: input.mandate.trim(),
+        focus: input.focus.filter(Boolean),
+        tools: input.tools.filter(Boolean),
+        status: input.status,
+        initiatives_count: input.initiativesCount ?? 0,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" }
+    )
+    .select(DB_PROJECTIONS.WING)
+    .single();
+
+  if (error || !data) {
+    throw new Error(error?.message || "Failed to save directorate record.");
+  }
+
+  await appendAuditLog(
+    actorName,
+    actorRole,
+    input.id ? "DIRECTORATE_UPDATED" : "DIRECTORATE_CREATED",
+    `${data.code} (${data.name})`
+  );
+
+  return mapWingRow(data as unknown as Record<string, unknown>);
+}
+
+export async function updateMemberGovernance(
+  input: {
+    username: string;
+    rbacRole?: PortalRole;
+    wingId?: string;
+    designation?: string;
+    reportsToUsername?: string;
+    supervisedWings?: string[];
+    featurePermissions?: UserFeaturePermissionOverrides;
+    accountStatus?: "approved" | "pending" | "removed";
+    note?: string;
+  },
+  actorName: string,
+  actorRole: PortalRole
+): Promise<SafeSessionMember | null> {
+  const sb = requireAdminClient();
+  const cleanUser = input.username.trim().toLowerCase();
+
+  const { data: userRow } = await sb
+    .from("users")
+    .select(DB_PROJECTIONS.USER_SAFE)
+    .ilike("username", cleanUser)
+    .maybeSingle();
+
+  if (!userRow) return null;
+  const current = userRow as unknown as Record<string, unknown>;
+  const prevRole = String(current.role);
+  const prevDesignation = String(current.designation || "Member");
+  const prevWingId = String(current.wing_id || "");
+  const prevReportsTo = String(
+    current.reports_to_username || current.reports_to || ""
+  );
+
+  const nextRole = input.rbacRole ?? (prevRole as PortalRole);
+  const nextWingId = input.wingId ?? prevWingId;
+  const allWings = await getAllWings(true);
+  const wingObj = allWings.find((w) => w.id === nextWingId);
+  const nextWingName = wingObj?.name || String(current.wing_name || nextWingId);
+
+  let nextReportsToName = current.reports_to ? String(current.reports_to) : null;
+  let nextReportsToUsername = current.reports_to_username
+    ? String(current.reports_to_username)
+    : null;
+
+  if (input.reportsToUsername !== undefined) {
+    const cleanMgr = input.reportsToUsername.trim().toLowerCase();
+    if (!cleanMgr) {
+      nextReportsToName = null;
+      nextReportsToUsername = null;
+    } else {
+      const { data: mgr } = await sb
+        .from("users")
+        .select("name,username")
+        .ilike("username", cleanMgr)
+        .maybeSingle();
+      nextReportsToName = mgr ? String(mgr.name) : cleanMgr;
+      nextReportsToUsername = mgr ? String(mgr.username) : cleanMgr;
+    }
+  }
+
+  const nextCategory =
+    nextRole === "SUPER_ADMIN" || nextRole === "CORE_LEAD"
+      ? "Core"
+      : nextRole === "CORE_AUDITOR"
+      ? "Core (Independent Audit Line)"
+      : nextRole === "ADVISOR"
+      ? "Patron"
+      : nextRole === "DIRECTOR" || nextRole === "CO_DIRECTOR"
+      ? "Directorate"
+      : "Member";
+
+  const nextDesignation = input.designation?.trim() || prevDesignation;
+  const nextSupervised =
+    input.supervisedWings !== undefined
+      ? input.supervisedWings
+      : Array.isArray(current.supervised_wings)
+      ? (current.supervised_wings as string[])
+      : [];
+  const nextPerms =
+    input.featurePermissions !== undefined
+      ? {
+          ...((current.feature_permissions as Record<string, boolean>) || {}),
+          ...input.featurePermissions,
+        }
+      : (current.feature_permissions as Record<string, boolean>) || {};
+
+  const { data: updatedUser, error } = await sb
+    .from("users")
+    .update({
+      role: nextRole,
+      wing_id: nextWingId,
+      wing_name: nextWingName,
+      designation: nextDesignation,
+      category: nextCategory,
+      supervised_wings: nextSupervised,
+      reports_to: nextReportsToName,
+      reports_to_username: nextReportsToUsername,
+      feature_permissions: nextPerms,
+      status:
+        input.accountStatus ?? String(current.status || "approved"),
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", String(current.id))
+    .select(DB_PROJECTIONS.USER_SAFE)
+    .single();
+
+  if (error || !updatedUser) {
+    throw new Error(error?.message || "Failed to update user governance.");
+  }
+
+  // Update wing assignment if wing exists
+  if (wingObj && (input.accountStatus ?? "approved") !== "removed") {
+    await sb.from("wing_assignments").upsert(
+      {
+        id: `wa-${nextWingId}-${cleanUser}`,
+        wing_id: nextWingId,
+        user_id: String(current.id),
+        username: cleanUser,
+        role_title: nextDesignation,
+      },
+      { onConflict: "id" }
+    );
+  }
+
+  // Preserve immutable tenure / role history when structure fields change
+  const roleOrStructureChanged =
+    prevRole !== nextRole ||
+    prevDesignation !== nextDesignation ||
+    prevWingId !== nextWingId ||
+    prevReportsTo !== (nextReportsToUsername || "");
+
+  if (roleOrStructureChanged || input.accountStatus || input.note) {
+    await sb.from("role_history").insert({
+      id: `rh-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      user_id: String(current.id),
+      username: cleanUser,
+      member_name: String(current.name),
+      previous_role: prevRole,
+      new_role: nextRole,
+      previous_designation: prevDesignation,
+      new_designation: nextDesignation,
+      previous_wing_id: prevWingId,
+      new_wing_id: nextWingId,
+      previous_reports_to: prevReportsTo || null,
+      new_reports_to: nextReportsToUsername || null,
+      changed_by: actorName,
+      note:
+        input.note?.trim() ||
+        (input.accountStatus === "removed"
+          ? "Removed from active role assignment"
+          : "Governance update"),
+    });
+  }
+
+  await appendAuditLog(
+    actorName,
+    actorRole,
+    "GOVERNANCE_MEMBER_UPDATED",
+    `@${cleanUser}: ${prevRole}->${nextRole} (${nextWingId})`
+  );
+
+  const { data: profileRow } = await sb
+    .from("member_profiles")
+    .select(DB_PROJECTIONS.MEMBER_PROFILE)
+    .eq("user_id", String(current.id))
+    .maybeSingle();
+
+  return sanitizeSessionMember(
+    mapMemberRow(
+      updatedUser as unknown as Record<string, unknown>,
+      profileRow as unknown as Record<string, unknown> | null,
+      false
+    )
+  );
 }
 
 export async function moderateFinanceRecord(
@@ -2264,6 +3032,56 @@ export async function moderateFinanceRecord(
       `${rec.title} (PKR ${rec.amountPkr.toLocaleString()})`
     );
   }
+  return rec;
+}
+
+export async function createFinanceRecord(
+  input: {
+    title: string;
+    wingId: string;
+    category: FinanceRecord["category"];
+    amountPkr: number;
+    date?: string;
+  },
+  actorName: string,
+  actorRole: PortalRole
+): Promise<FinanceRecord> {
+  const sb = requireAdminClient();
+  const recordDate = input.date || new Date().toISOString().split("T")[0];
+  const { data, error } = await sb
+    .from("finance_records")
+    .insert({
+      id: `fin-${Date.now()}`,
+      title: input.title.trim(),
+      wing_id: input.wingId.trim(),
+      category: input.category,
+      amount_pkr: input.amountPkr,
+      status: "Pending Audit",
+      record_date: recordDate,
+    })
+    .select(DB_PROJECTIONS.FINANCE)
+    .single();
+
+  if (error || !data) {
+    throw new Error(error?.message || "Failed to create finance record.");
+  }
+
+  const rec: FinanceRecord = {
+    id: String(data.id),
+    title: String(data.title),
+    wingId: String(data.wing_id),
+    category: data.category as FinanceRecord["category"],
+    amountPkr: Number(data.amount_pkr),
+    status: data.status as FinanceRecord["status"],
+    date: String(data.record_date),
+  };
+
+  await appendAuditLog(
+    actorName,
+    actorRole,
+    "FINANCE_RECORD_CREATED",
+    `${rec.title} (PKR ${rec.amountPkr.toLocaleString()})`
+  );
   return rec;
 }
 
@@ -2493,7 +3311,11 @@ export async function queryEvents(opts: {
     .order("event_date", { ascending: true });
 
   if (!opts.includeUnapproved) {
-    query = query.not("status", "in", '("Pending Approval","Rejected")');
+    query = query.not(
+      "status",
+      "in",
+      '("Pending Approval","Rejected","Archived")'
+    );
   }
   if (opts.category && opts.category.toLowerCase() !== "all") {
     query = query.ilike("category", opts.category.trim());
@@ -2808,6 +3630,10 @@ export async function getDashboardBundle(session: SessionUser) {
     endorsements,
     rsvps,
     upcomingEvents,
+    allTasks,
+    teamMembers,
+    wings,
+    organizationSettings,
   ] = await Promise.all([
     getMemberByUsername(session.username, false).then(
       (m) => m || findMemberByEmail(session.email, false)
@@ -2822,7 +3648,20 @@ export async function getDashboardBundle(session: SessionUser) {
     getEndorsements(session.username),
     getEventRsvps(),
     getUpcomingPublishedEvents(),
+    getWingTasks(),
+    getAllSessionMembers(),
+    getAllWings(false),
+    getOrganizationSettings(),
   ]);
+
+  if (memberRaw) {
+    await syncOverdueTaskReminders(memberRaw.username, allTasks).catch(
+      () => null
+    );
+  }
+  const notifications = memberRaw
+    ? await getUserNotifications(memberRaw.username, 40).catch(() => [])
+    : [];
 
   const myBlogs = blogResult.items.filter(
     (b) => b.author.username.toLowerCase() === session.username.toLowerCase()
@@ -2846,6 +3685,11 @@ export async function getDashboardBundle(session: SessionUser) {
     myEndorsements: endorsements,
     myRsvps,
     upcomingEvents,
+    tasks: allTasks,
+    notifications,
+    teamMembers,
+    wings,
+    organizationSettings,
   };
 }
 

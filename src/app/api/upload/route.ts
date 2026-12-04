@@ -17,7 +17,6 @@ const IMAGE_TYPES = new Set([
   "image/png",
   "image/jpeg",
   "image/webp",
-  "image/svg+xml",
 ]);
 const RESUME_TYPES = new Set(["application/pdf"]);
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -26,11 +25,10 @@ function getSafeExtension(mimeType: string, originalName: string): string {
   if (mimeType === "image/png") return ".png";
   if (mimeType === "image/jpeg") return ".jpg";
   if (mimeType === "image/webp") return ".webp";
-  if (mimeType === "image/svg+xml") return ".svg";
   if (mimeType === "application/pdf") return ".pdf";
   const match = originalName.toLowerCase().match(/\.[a-z0-9]+$/);
   const ext = match?.[0] || "";
-  return [".png", ".jpg", ".jpeg", ".webp", ".svg", ".pdf"].includes(ext)
+  return [".png", ".jpg", ".jpeg", ".webp", ".pdf"].includes(ext)
     ? ext
     : ".bin";
 }
@@ -103,7 +101,7 @@ export async function POST(req: NextRequest) {
           error:
             bucket === "resumes"
               ? "Resumes must be PDF files."
-              : "Images must be PNG, JPEG, WebP, or SVG.",
+              : "Images must be PNG, JPEG, or WebP.",
         },
         { status: 400 }
       );

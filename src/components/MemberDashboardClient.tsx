@@ -19,24 +19,44 @@ import {
   AlertCircle,
   Lock,
   Upload,
+  Bell,
+  Kanban,
+  Users,
+  CheckCheck,
 } from "lucide-react";
 import { GitHubIcon } from "@/components/BrandIcons";
 import DigitalIdCard from "@/components/DigitalIdCard";
 import LogoutButton from "@/components/LogoutButton";
+import TaskBoardWorkspace from "@/components/TaskBoardWorkspace";
 import ThemeToggle from "@/components/ThemeToggle";
+import type { ScopedHierarchySummary } from "@/lib/hierarchy";
 import type {
   BlogPost,
+  NotificationItem,
+  OrganizationSettings,
   PortfolioTheme,
   Project,
   SafeSessionMember,
   VerifiedCertificate,
   Wing,
+  WingTask,
 } from "@/lib/types";
 import {
-  canAccessAdmin,
+  FEATURE_PERMISSION_DEFINITIONS,
+  canOpenAdminWorkspace,
   canResetPasswords,
   formatRbacLabel,
+  resolveFeaturePermissions,
 } from "@/lib/rbac";
+
+type DashboardTab =
+  | "id-card"
+  | "tasks"
+  | "notifications"
+  | "portfolio"
+  | "projects"
+  | "blogs"
+  | "certificates";
 
 interface MemberDashboardClientProps {
   initialMember: SafeSessionMember;
@@ -44,6 +64,12 @@ interface MemberDashboardClientProps {
   initialBlogs: BlogPost[];
   initialCertificates: VerifiedCertificate[];
   wings: Wing[];
+  initialTasks: WingTask[];
+  initialNotifications: NotificationItem[];
+  assignableTargets: SafeSessionMember[];
+  hierarchySummary: ScopedHierarchySummary;
+  organizationSettings: OrganizationSettings;
+  initialTab?: DashboardTab;
 }
 
 export default function MemberDashboardClient({
@@ -52,11 +78,66 @@ export default function MemberDashboardClient({
   initialBlogs,
   initialCertificates,
   wings,
+  initialTasks,
+  initialNotifications,
+  assignableTargets,
+  hierarchySummary,
+  organizationSettings,
+  initialTab = "id-card",
 }: MemberDashboardClientProps) {
   const [member, setMember] = useState<SafeSessionMember>(initialMember);
-  const [activeTab, setActiveTab] = useState<
-    "id-card" | "portfolio" | "projects" | "blogs" | "certificates"
-  >("id-card");
+  const [activeTab, setActiveTab] = useState<DashboardTab>(initialTab);
+  const [tasksList, setTasksList] = useState<WingTask[]>(initialTasks);
+  const [notifications, setNotifications] =
+    useState<NotificationItem[]>(initialNotifications);
+  const [preselectedAssignee, setPreselectedAssignee] = useState<string | null>(
+    null
+  );
+
+  const effectivePermissions =
+    member.resolvedPermissions ||
+    resolveFeaturePermissions(
+      member.rbacRole,
+      member.wingId,
+      member.featurePermissions
+    );
+
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const openTasksCount = tasksList.filter(
+    (t) => t.status !== "Completed"
+  ).length;
+
+  const refreshNotifications = async () => {
+    try {
+      const res = await fetch("/api/notifications", { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          notifications?: NotificationItem[];
+        };
+        if (Array.isArray(data.notifications)) {
+          setNotifications(data.notifications);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleMarkNotificationRead = async (id?: string) => {
+    const res = await fetch("/api/notifications", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(id ? { id } : { markAllRead: true }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as {
+        notifications?: NotificationItem[];
+      };
+      if (Array.isArray(data.notifications)) {
+        setNotifications(data.notifications);
+      }
+    }
+  };
 
   // Complete Self-Editing Portfolio Builder state
   const [displayName, setDisplayName] = useState(member.name);
@@ -349,7 +430,11 @@ export default function MemberDashboardClient({
           <div className="flex items-center gap-2 text-cyan-axon text-[11px] mb-1">
             <span className="w-2 h-2 rounded-full bg-circuit-green"></span>
             <span>
-              AUTHENTICATED SESSION // {formatRbacLabel(member.rbacRole).toUpperCase()}
+              AUTHENTICATED SESSION //{" "}
+              {formatRbacLabel(
+                member.rbacRole,
+                organizationSettings
+              ).toUpperCase()}
             </span>
           </div>
           <h1 className="font-serif text-2xl sm:text-3xl font-bold text-ink font-sans">
@@ -359,19 +444,36 @@ export default function MemberDashboardClient({
             Signed in as <strong className="text-ink">{member.name}</strong> (
             {member.memberId}) — {member.wing}
           </p>
-          {/* Internal-only reporting visibility */}
-          {member.reportsTo && (
+          {/* Scoped Reporting Line */}
+          {hierarchySummary.reportingManager && (
             <div className="mt-2 inline-flex items-center gap-2 px-2.5 py-1 rounded bg-void-card border border-void-border text-[11px] text-slate-700 dark:text-slate-300">
               <span className="text-cyan-axon font-semibold">
-                INTERNAL SUPERVISION LINE:
+                REPORTS TO:
               </span>
-              <span>Reports To {member.reportsTo} (Core Coordinator)</span>
+              <span>
+                {hierarchySummary.reportingManager.name} (
+                {hierarchySummary.reportingManager.designation} •{" "}
+                {hierarchySummary.reportingManager.wing})
+              </span>
             </div>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           <ThemeToggle compact />
+          <button
+            type="button"
+            onClick={() => setActiveTab("notifications")}
+            className="px-3.5 py-2 bg-void-card border border-void-border hover:border-cyan-axon text-ink rounded flex items-center gap-1.5 transition-colors relative"
+          >
+            <Bell className="w-3.5 h-3.5 text-cyan-axon" />
+            <span>Alerts</span>
+            {unreadCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-cyan-axon text-white dark:text-[#07090E] font-bold text-[10px] leading-none">
+                {unreadCount}
+              </span>
+            )}
+          </button>
           <Link
             href={`/portfolio/${member.username}`}
             className="px-4 py-2 bg-void-subtle border border-void-border hover:border-cyan-axon text-ink rounded flex items-center gap-1.5 transition-colors"
@@ -388,7 +490,7 @@ export default function MemberDashboardClient({
             <span>Verification Seal</span>
           </Link>
 
-          {canAccessAdmin(member.rbacRole) && (
+          {canOpenAdminWorkspace(member.rbacRole, effectivePermissions) && (
             <Link
               href="/admin"
               className="px-4 py-2 bg-cyan-axon text-white dark:text-[#07090E] font-bold rounded hover:opacity-90 transition-opacity"
@@ -397,6 +499,166 @@ export default function MemberDashboardClient({
             </Link>
           )}
           <LogoutButton />
+        </div>
+      </div>
+
+      {/* Role-Scoped Hierarchy & Active Feature Capabilities Card */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-8 no-print">
+        <div className="lg:col-span-2 p-4 rounded-xl bg-void-card border border-void-border space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-cyan-axon text-[10px] uppercase font-bold">
+              <Users className="w-3.5 h-3.5" />
+              <span>
+                {member.rbacRole === "CORE_LEAD"
+                  ? "Allotted Directors & Wing Overview"
+                  : member.rbacRole === "DIRECTOR" ||
+                    member.rbacRole === "CO_DIRECTOR"
+                  ? "Your Wing Scope & Direct Team Roster"
+                  : member.rbacRole === "SUPER_ADMIN" ||
+                    member.rbacRole === "ADVISOR"
+                  ? "Executive Directorate Overview"
+                  : "Reporting Supervision & Wing Alignment"}
+              </span>
+            </div>
+            {hierarchySummary.ownWing && (
+              <span className="px-2 py-0.5 rounded bg-circuit-green/15 text-circuit-green text-[10px] font-bold">
+                {hierarchySummary.ownWing.memberCount} Wing Members
+              </span>
+            )}
+          </div>
+
+          {member.rbacRole === "APPROVED_MEMBER" && (
+            <div className="text-xs font-sans text-slate-700 dark:text-slate-300">
+              {hierarchySummary.reportingManager ? (
+                <span>
+                  You report directly to{" "}
+                  <strong className="text-ink">
+                    {hierarchySummary.reportingManager.name}
+                  </strong>{" "}
+                  ({hierarchySummary.reportingManager.designation},{" "}
+                  {hierarchySummary.reportingManager.wing}). Check your Trello
+                  Task Board tab to update assigned deliverables.
+                </span>
+              ) : (
+                <span>
+                  Assigned to <strong className="text-ink">{member.wing}</strong>.
+                  Check your Task Board for upcoming deliverables.
+                </span>
+              )}
+            </div>
+          )}
+
+          {(member.rbacRole === "DIRECTOR" ||
+            member.rbacRole === "CO_DIRECTOR") &&
+            hierarchySummary.ownWing && (
+              <div className="space-y-2">
+                {hierarchySummary.ownWing.teamMembers.length === 0 ? (
+                  <div className="text-ink-muted text-[11px] font-sans">
+                    No active team members under your wing yet. Approved{" "}
+                    <Link href="/join" className="text-cyan-axon underline">
+                      /join
+                    </Link>{" "}
+                    members assigned to {member.wing} appear here.
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {hierarchySummary.ownWing.teamMembers.map((tm) => (
+                      <div
+                        key={tm.username}
+                        className="px-3 py-1.5 rounded-lg bg-void-subtle border border-void-border flex items-center gap-2"
+                      >
+                        <span className="font-sans font-semibold text-ink">
+                          {tm.name}
+                        </span>
+                        <span className="text-[10px] text-ink-muted">
+                          ({tm.designation})
+                        </span>
+                        {effectivePermissions.can_assign_tasks &&
+                          tm.username !== member.username && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPreselectedAssignee(tm.username);
+                                setActiveTab("tasks");
+                              }}
+                              className="text-[10px] text-cyan-axon hover:underline font-bold"
+                            >
+                              +Task
+                            </button>
+                          )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+          {(member.rbacRole === "CORE_LEAD" ||
+            member.rbacRole === "SUPER_ADMIN" ||
+            member.rbacRole === "ADVISOR") && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {hierarchySummary.allottedDirectors.length === 0 ? (
+                <div className="text-ink-muted text-[11px] font-sans">
+                  No allotted directors linked yet.
+                </div>
+              ) : (
+                hierarchySummary.allottedDirectors.map((entry) => (
+                  <div
+                    key={entry.director.username}
+                    className="p-2.5 rounded-lg bg-void-subtle border border-void-border flex items-center justify-between gap-2"
+                  >
+                    <div>
+                      <div className="font-sans font-bold text-ink text-xs">
+                        {entry.director.name}
+                      </div>
+                      <div className="text-[10px] text-ink-muted">
+                        {entry.director.designation} •{" "}
+                        {entry.wing?.name || entry.director.wing} (
+                        {entry.memberCount} team)
+                      </div>
+                    </div>
+                    {effectivePermissions.can_assign_tasks && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPreselectedAssignee(entry.director.username);
+                          setActiveTab("tasks");
+                        }}
+                        className="px-2 py-1 rounded bg-cyan-axon/15 text-cyan-axon font-bold text-[10px] hover:bg-cyan-axon hover:text-white dark:hover:text-[#07090E]"
+                      >
+                        Assign Task
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="p-4 rounded-xl bg-void-card border border-void-border space-y-2.5">
+          <div className="text-[10px] text-ink-muted uppercase font-bold">
+            Active Portal Capabilities
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {FEATURE_PERMISSION_DEFINITIONS.filter(
+              (def) => effectivePermissions[def.key]
+            ).map((def) => (
+              <span
+                key={def.key}
+                className="px-2 py-1 rounded bg-circuit-green/15 border border-circuit-green/30 text-circuit-green text-[10px] font-bold"
+              >
+                {def.label}
+              </span>
+            ))}
+            {FEATURE_PERMISSION_DEFINITIONS.every(
+              (def) => !effectivePermissions[def.key]
+            ) && (
+              <span className="text-[11px] text-ink-muted font-sans">
+                Standard Member Workspace (ID Card, Portfolio, Projects, Tasks)
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
@@ -454,6 +716,16 @@ export default function MemberDashboardClient({
         {(
           [
             { id: "id-card", label: "Digital Student ID", icon: CreditCard },
+            {
+              id: "tasks",
+              label: `Task Board (${openTasksCount})`,
+              icon: Kanban,
+            },
+            {
+              id: "notifications",
+              label: `Notifications${unreadCount > 0 ? ` (${unreadCount})` : ""}`,
+              icon: Bell,
+            },
             { id: "portfolio", label: "Portfolio & Resume", icon: User },
             { id: "projects", label: "Submit Project", icon: Code },
             { id: "blogs", label: "Submit Article", icon: FileText },
@@ -478,6 +750,114 @@ export default function MemberDashboardClient({
           );
         })}
       </div>
+
+      {/* Tab 2: Trello-Style Task Board */}
+      {activeTab === "tasks" && (
+        <TaskBoardWorkspace
+          currentUser={member}
+          initialTasks={tasksList}
+          assignableTargets={assignableTargets}
+          wings={wings}
+          canAssignTasks={effectivePermissions.can_assign_tasks}
+          preselectedAssignee={preselectedAssignee}
+          onTasksChange={setTasksList}
+          onNotifyTriggered={refreshNotifications}
+        />
+      )}
+
+      {/* Tab 3: In-App Notifications Inbox */}
+      {activeTab === "notifications" && (
+        <div className="space-y-4 max-w-4xl">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-serif text-xl font-bold text-ink font-sans">
+                Notifications &amp; Task Alerts
+              </h2>
+              <p className="text-ink-muted text-xs font-sans">
+                Task assignments, overdue reminders, pending escalations, and
+                completion updates.
+              </p>
+            </div>
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                onClick={() => handleMarkNotificationRead(undefined)}
+                className="px-3.5 py-2 rounded-lg border border-void-border hover:border-cyan-axon text-cyan-axon text-xs inline-flex items-center gap-1.5"
+              >
+                <CheckCheck className="w-3.5 h-3.5" />
+                <span>Mark All Read</span>
+              </button>
+            )}
+          </div>
+
+          {notifications.length === 0 ? (
+            <div className="p-8 rounded-xl bg-void-card border border-void-border text-ink-muted text-center">
+              No notifications yet.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {notifications.map((n) => (
+                <div
+                  key={n.id}
+                  className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    n.isRead
+                      ? "bg-void-card border-void-border opacity-80"
+                      : "bg-void-card border-cyan-axon/40"
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 text-[10px]">
+                      {!n.isRead && (
+                        <span className="w-2 h-2 rounded-full bg-cyan-axon"></span>
+                      )}
+                      <span
+                        className={`uppercase font-bold ${
+                          n.type === "task_overdue"
+                            ? "text-red-500"
+                            : n.type === "task_completed"
+                            ? "text-circuit-green"
+                            : "text-cyan-axon"
+                        }`}
+                      >
+                        {n.title}
+                      </span>
+                      <span className="text-ink-muted">
+                        • {n.createdAt.split("T")[0]}
+                      </span>
+                    </div>
+                    <div className="font-sans text-sm text-ink">{n.message}</div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {n.link && (
+                      <Link
+                        href={n.link}
+                        onClick={() => {
+                          if (!n.isRead) void handleMarkNotificationRead(n.id);
+                          if (n.link.includes("tab=tasks")) {
+                            setActiveTab("tasks");
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded bg-void-subtle border border-void-border text-cyan-axon hover:border-cyan-axon text-[10px] font-bold"
+                      >
+                        Open
+                      </Link>
+                    )}
+                    {!n.isRead && (
+                      <button
+                        type="button"
+                        onClick={() => handleMarkNotificationRead(n.id)}
+                        className="px-3 py-1.5 rounded border border-void-border text-ink-muted hover:text-ink text-[10px]"
+                      >
+                        Mark Read
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Tab 1: Digital ID Card */}
       {activeTab === "id-card" && (
@@ -520,7 +900,12 @@ export default function MemberDashboardClient({
               </div>
               {canResetPasswords(member.rbacRole) ? (
                 <p className="text-slate-700 dark:text-slate-300 text-[11px] font-sans leading-relaxed">
-                  As President (<strong className="text-ink">SUPER_ADMIN</strong>), you hold exclusive authority to manage and reset member passwords in the{" "}
+                  As{" "}
+                  <strong className="text-ink">
+                    {formatRbacLabel(member.rbacRole, organizationSettings)}
+                  </strong>
+                  , you hold exclusive authority to manage roles, wings, feature
+                  toggles, and user passwords in the{" "}
                   <Link href="/admin" className="text-cyan-axon underline">
                     Executive Admin Console
                   </Link>

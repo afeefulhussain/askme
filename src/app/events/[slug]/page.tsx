@@ -13,7 +13,6 @@ import {
 import { EVENTS } from "@/data/axonData";
 import { getEventBySlug } from "@/lib/db";
 import { isSupabaseConfigured } from "@/lib/supabase";
-import EventRsvpPanel from "@/components/EventRsvpPanel";
 
 export const dynamic = "force-dynamic";
 
@@ -74,7 +73,9 @@ export default async function EventDetailPage({ params }: PageProps) {
       ? "https://schema.org/OnlineEventAttendanceMode"
       : "https://schema.org/OfflineEventAttendanceMode",
     eventStatus:
-      event.status === "Completed"
+      event.status === "Cancelled"
+        ? "https://schema.org/EventCancelled"
+        : event.status === "Completed"
         ? "https://schema.org/EventMovedOnline"
         : "https://schema.org/EventScheduled",
     location: event.isVirtual
@@ -162,6 +163,31 @@ export default async function EventDetailPage({ params }: PageProps) {
             </div>
           )}
 
+          {event.galleryUrls && event.galleryUrls.length > 0 && (
+            <div>
+              <h2 className="font-serif text-2xl font-bold text-ink mb-4">
+                Event Photo Gallery
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {event.galleryUrls.map((imgUrl, gIdx) => (
+                  <div
+                    key={`${imgUrl}-${gIdx}`}
+                    className="relative aspect-[16/10] rounded-xl overflow-hidden border border-void-border bg-void-card"
+                  >
+                    <Image
+                      src={imgUrl}
+                      alt={`${event.title} photo ${gIdx + 1}`}
+                      width={640}
+                      height={400}
+                      loading="lazy"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div>
             <h2 className="font-serif text-2xl font-bold text-ink mb-3">
               Session Overview &amp; Mandate
@@ -245,24 +271,47 @@ export default async function EventDetailPage({ params }: PageProps) {
             )}
           </div>
 
-          {event.externalRegistrationUrl && (
-            <a
-              href={event.externalRegistrationUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full py-3 px-4 rounded-xl bg-cyan-axon/10 border border-cyan-axon/50 text-cyan-axon font-mono text-xs font-semibold flex items-center justify-center gap-2 hover:bg-cyan-axon/20 transition-colors"
-            >
-              <span>Official Registration / Join Link</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-          )}
+          {(() => {
+            const externalUrl =
+              event.externalRegistrationUrl ||
+              (event.registrationUrl &&
+              event.registrationUrl !== `/events/${event.slug}`
+                ? event.registrationUrl
+                : null);
 
-          <EventRsvpPanel
-            eventSlug={event.slug}
-            eventTitle={event.title}
-            status={event.status}
-            capacity={event.capacity}
-          />
+            if (
+              event.status === "Cancelled" ||
+              event.status === "Archived" ||
+              event.status === "Completed"
+            ) {
+              return (
+                <div className="p-5 rounded-xl bg-void-card border border-void-border font-mono text-xs text-ink-muted">
+                  Registration closed — session status is{" "}
+                  <strong className="text-ink">{event.status}</strong>.
+                </div>
+              );
+            }
+
+            if (externalUrl) {
+              return (
+                <a
+                  href={externalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-3.5 px-4 rounded-xl bg-[#0F172A] dark:bg-white text-white dark:text-[#0A0D14] font-sans text-sm font-medium flex items-center justify-center gap-2 hover:opacity-90 transition-opacity"
+                >
+                  <span>Register / Join Session</span>
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              );
+            }
+
+            return (
+              <div className="p-5 rounded-xl bg-void-card border border-void-border font-mono text-xs text-ink-muted">
+                Registration link will be posted prior to the session start time.
+              </div>
+            );
+          })()}
         </div>
       </div>
     </div>

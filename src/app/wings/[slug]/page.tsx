@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, Calendar, Star } from "lucide-react";
 import { GitHubIcon } from "@/components/BrandIcons";
 import { EVENTS, PROJECTS, WINGS } from "@/data/axonData";
-import { queryEvents, queryProjects } from "@/lib/db";
+import { getAllWings, queryEvents, queryProjects } from "@/lib/db";
 import { isSupabaseConfigured } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +18,8 @@ export async function generateMetadata({
   params,
 }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const wing = WINGS.find((w) => w.slug === slug);
+  const wings = await getAllWings(false).catch(() => WINGS);
+  const wing = wings.find((w) => w.slug === slug);
   if (!wing) return { title: "Directorate Not Found" };
   return {
     title: wing.name,
@@ -29,7 +30,8 @@ export async function generateMetadata({
 
 export default async function WingDetailPage({ params }: PageProps) {
   const { slug } = await params;
-  const wing = WINGS.find((w) => w.slug === slug);
+  const wings = await getAllWings(false).catch(() => WINGS);
+  const wing = wings.find((w) => w.slug === slug);
   if (!wing) notFound();
 
   const [projRes, evRes] = await Promise.all([

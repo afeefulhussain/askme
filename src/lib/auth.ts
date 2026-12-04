@@ -7,6 +7,7 @@ export {
   canSubmitProjects,
   canSubmitBlogs,
   canAccessAdmin,
+  canOpenAdminWorkspace,
   isSuperAdmin,
   canResetPasswords,
   canApproveApplications,
@@ -14,6 +15,10 @@ export {
   canApproveEventsAndContent,
   canUploadCertificateCsv,
   canViewFinanceAndAudit,
+  canModifyFinanceLedger,
+  resolveFeaturePermissions,
+  getDefaultFeaturePermissions,
+  normalizeTaskStatus,
   sanitizePublicMember,
   sanitizeSessionMember,
   formatRbacLabel,
@@ -22,11 +27,16 @@ export {
 const SESSION_COOKIE_NAME = "axon_session";
 
 function getSecret(): string {
-  const configured = process.env.AXON_SESSION_SECRET?.trim();
+  const configured = process.env.AXON_SESSION_SECRET?.replace(/[\r\n\t]/g, "").trim();
   if (configured && configured.length >= 16) {
     return configured;
   }
-  return "axon-imac-uet-lahore-dev-secret-change-in-production";
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "AXON_SESSION_SECRET environment variable (minimum 16 characters) is required in production."
+    );
+  }
+  return "axon-imac-uet-lahore-dev-secret-only";
 }
 
 export function hashPassword(plainPassword: string, customSalt?: string): string {
@@ -100,8 +110,12 @@ export function verifyOtpHash(
   );
 }
 
+type SignedSessionPayload = SessionUser & { exp: number };
+
 export function signSession(user: SessionUser): string {
-  const payload = Buffer.from(JSON.stringify(user), "utf8").toString(
+  const exp = Date.now() + SESSION_COOKIE_OPTIONS.maxAge * 1000;
+  const signedPayload: SignedSessionPayload = { ...user, exp };
+  const payload = Buffer.from(JSON.stringify(signedPayload), "utf8").toString(
     "base64url"
   );
   const sig = crypto
@@ -135,9 +149,14 @@ export function verifySessionToken(
   try {
     const parsed = JSON.parse(
       Buffer.from(payload, "base64url").toString("utf8")
-    ) as SessionUser;
+    ) as Partial<SignedSessionPayload>;
     if (!parsed.username || !parsed.rbacRole) return null;
-    return parsed;
+    if (typeof parsed.exp !== "number" || Date.now() > parsed.exp) {
+      return null;
+    }
+    const { exp: _exp, ...sessionUser } = parsed;
+    void _exp;
+    return sessionUser as SessionUser;
   } catch {
     return null;
   }

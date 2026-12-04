@@ -1,7 +1,7 @@
 import React from "react";
 import type { Metadata } from "next";
 import { PROJECTS, WINGS } from "@/data/axonData";
-import { queryProjects } from "@/lib/db";
+import { getAllWings, queryProjects } from "@/lib/db";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import ProjectsDirectoryClient from "@/components/ProjectsDirectoryClient";
 
@@ -15,11 +15,14 @@ export const metadata: Metadata = {
 };
 
 export default async function ProjectsPage() {
-  const res = await queryProjects({
-    includeUnapproved: false,
-    page: 1,
-    limit: 50,
-  }).catch(() => ({ items: [] }));
+  const [res, wings] = await Promise.all([
+    queryProjects({
+      includeUnapproved: false,
+      page: 1,
+      limit: 50,
+    }).catch(() => ({ items: [] })),
+    getAllWings(false).catch(() => WINGS),
+  ]);
 
   const activeProjects =
     res.items.length > 0 || isSupabaseConfigured()
@@ -43,7 +46,7 @@ export default async function ProjectsPage() {
         </p>
       </div>
 
-      <ProjectsDirectoryClient projects={activeProjects} wings={WINGS} />
+      <ProjectsDirectoryClient projects={activeProjects} wings={wings} />
     </div>
   );
 }

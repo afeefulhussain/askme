@@ -1,6 +1,7 @@
 import { MetadataRoute } from "next";
 import { WINGS } from "@/data/axonData";
 import {
+  getAllWings,
   getPublicMembers,
   queryBlogs,
   queryEvents,
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = "https://askme.pk";
 
-  const [eventsRes, blogsRes, projectsRes, members] = await Promise.all([
+  const [eventsRes, blogsRes, projectsRes, members, wings] = await Promise.all([
     queryEvents({ includeUnapproved: false, page: 1, limit: 50 }).catch(() => ({
       items: [],
     })),
@@ -23,6 +24,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       () => ({ items: [] })
     ),
     getPublicMembers().catch(() => []),
+    getAllWings(false).catch(() => WINGS),
   ]);
 
   const staticRoutes = [
@@ -43,7 +45,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: route === "" ? 1.0 : 0.8,
   }));
 
-  const wingRoutes = WINGS.map((w) => ({
+  const wingRoutes = wings.map((w) => ({
     url: `${baseUrl}/wings/${w.slug}`,
     lastModified: new Date(),
     changeFrequency: "monthly" as const,

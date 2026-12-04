@@ -1,54 +1,76 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleApiError } from "@/lib/apiResponse";
-import { canAccessAdmin, getServerSession, isSuperAdmin } from "@/lib/auth";
+import {
+  canAccessDashboard,
+  isSuperAdmin,
+  normalizeTaskStatus,
+} from "@/lib/auth";
 import {
   appendAuditLog,
+  createNotificationRecord,
   createWingTaskRecord,
+  getAllSessionMembers,
+  getAllWings,
   getWingTasks,
+  syncOverdueTaskReminders,
   updateWingTaskStatus,
 } from "@/lib/db";
+import {
+  canActorUpdateTask,
+  filterTasksForActor,
+  getAssignableTargetsForActor,
+} from "@/lib/hierarchy";
+import { getAuthenticatedContext } from "@/lib/sessionContext";
 import { taskCreateSchema, taskUpdateSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const session = await getServerSession();
-    if (!session || !canAccessAdmin(session.rbacRole)) {
+    const ctx = await getAuthenticatedContext();
+    if (!ctx || !canAccessDashboard(ctx.member.rbacRole)) {
       return NextResponse.json(
-        { error: "Unauthorized: Leadership access required." },
+        { error: "Unauthorized: Approved member access required." },
         { status: 403 }
       );
     }
 
-    const allTasks = await getWingTasks();
+    const [allTasks, members, wings] = await Promise.all([
+      getWingTasks(),
+      getAllSessionMembers(),
+      getAllWings(false),
+    ]);
 
-    if (isSuperAdmin(session.rbacRole) || session.rbacRole === "ADVISOR") {
-      return NextResponse.json({ tasks: allTasks });
-    }
+    const visibleTasks = filterTasksForActor(
+      ctx.member,
+      allTasks,
+      members,
+      wings
+    );
 
-    if (session.rbacRole === "CORE_LEAD") {
-      return NextResponse.json({
-        tasks: allTasks.filter((t) =>
-          session.supervisedWings.includes(t.wingId)
-        ),
-      });
-    }
+    await syncOverdueTaskReminders(ctx.member.username, visibleTasks).catch(
+      () => null
+    );
 
-    return NextResponse.json({
-      tasks: allTasks.filter((t) => t.wingId === session.wingId),
-    });
+    return NextResponse.json({ tasks: visibleTasks });
   } catch (err) {
-    return handleApiError(err, "Failed to load wing tasks.");
+    return handleApiError(err, "Failed to load tasks.");
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getServerSession();
-    if (!session || !canAccessAdmin(session.rbacRole)) {
+    const ctx = await getAuthenticatedContext();
+    if (
+      !ctx ||
+      !canAccessDashboard(ctx.member.rbacRole) ||
+      !ctx.permissions.can_assign_tasks
+    ) {
       return NextResponse.json(
-        { error: "Unauthorized: Leadership access required." },
+        {
+          error:
+            "Forbidden: You do not have task assignment permission enabled.",
+        },
         { status: 403 }
       );
     }
@@ -60,56 +82,94 @@ export async function POST(req: NextRequest) {
         {
           error:
             parsed.error.issues[0]?.message ||
-            "Task title and wing ID are required.",
+            "Task title, assignee, and due date are required.",
         },
         { status: 400 }
       );
     }
 
-    const targetWing = parsed.data.wingId;
-    const isAllowed =
-      isSuperAdmin(session.rbacRole) ||
-      session.rbacRole === "ADVISOR" ||
-      (session.rbacRole === "CORE_LEAD" &&
-        session.supervisedWings.includes(targetWing)) ||
-      session.wingId === targetWing;
+    const [members, wings] = await Promise.all([
+      getAllSessionMembers(),
+      getAllWings(false),
+    ]);
 
-    if (!isAllowed) {
+    const assignable = getAssignableTargetsForActor(ctx.member, members, wings);
+    const requestedHandle = (
+      parsed.data.assignedTo ||
+      parsed.data.ownerName ||
+      ""
+    )
+      .trim()
+      .toLowerCase();
+
+    let assignee = assignable.find(
+      (m) =>
+        m.username.toLowerCase() === requestedHandle ||
+        m.name.toLowerCase() === requestedHandle
+    );
+
+    if (
+      !assignee &&
+      isSuperAdmin(ctx.member.rbacRole) &&
+      requestedHandle === ctx.member.username.toLowerCase()
+    ) {
+      assignee = ctx.member;
+    }
+
+    if (!assignee) {
       return NextResponse.json(
-        { error: "Forbidden: You cannot assign tasks outside your wing scope." },
+        {
+          error:
+            "Forbidden: You may only assign tasks directly to your allotted team or directors.",
+        },
         { status: 403 }
       );
     }
 
+    const targetWingId = parsed.data.wingId || assignee.wingId || ctx.member.wingId;
     const task = await createWingTaskRecord({
-      wingId: targetWing,
+      wingId: targetWingId,
       title: parsed.data.title,
-      ownerName: parsed.data.ownerName || session.name,
-      ownerRole: session.rbacRole,
+      description: parsed.data.description,
+      ownerName: assignee.name,
+      ownerRole: assignee.designation || assignee.rbacRole,
+      assignedBy: ctx.member.username,
+      assignedByName: ctx.member.name,
+      assignedTo: assignee.username,
+      assignedToName: assignee.name,
       dueDate:
         parsed.data.dueDate ||
         new Date(Date.now() + 7 * 86400000).toISOString().split("T")[0],
     });
 
+    await createNotificationRecord({
+      username: assignee.username,
+      title: "New Task Assigned",
+      message: `${ctx.member.name} assigned you "${task.title}" (Due ${task.dueDate}).`,
+      link: "/dashboard?tab=tasks",
+      type: "task_assigned",
+      relatedTaskId: task.id,
+    });
+
     await appendAuditLog(
-      session.name,
-      session.rbacRole,
-      "WING_TASK_CREATED",
-      `${task.wingId.toUpperCase()}: ${task.title}`
+      ctx.member.name,
+      ctx.member.rbacRole,
+      "TASK_ASSIGNED",
+      `${task.title} -> @${assignee.username}`
     );
 
     return NextResponse.json({ task }, { status: 201 });
   } catch (err) {
-    return handleApiError(err, "Failed to create task.");
+    return handleApiError(err, "Failed to assign task.");
   }
 }
 
 export async function PATCH(req: NextRequest) {
   try {
-    const session = await getServerSession();
-    if (!session || !canAccessAdmin(session.rbacRole)) {
+    const ctx = await getAuthenticatedContext();
+    if (!ctx || !canAccessDashboard(ctx.member.rbacRole)) {
       return NextResponse.json(
-        { error: "Unauthorized: Leadership access required." },
+        { error: "Unauthorized: Approved member access required." },
         { status: 403 }
       );
     }
@@ -121,41 +181,100 @@ export async function PATCH(req: NextRequest) {
         {
           error:
             parsed.error.issues[0]?.message ||
-            "Task ID and status are required.",
+            "Task ID and valid update fields are required.",
         },
         { status: 400 }
       );
     }
 
-    const allTasks = await getWingTasks();
+    const [allTasks, members, wings] = await Promise.all([
+      getWingTasks(),
+      getAllSessionMembers(),
+      getAllWings(false),
+    ]);
+
     const existing = allTasks.find((t) => t.id === parsed.data.id);
     if (!existing) {
       return NextResponse.json({ error: "Task not found." }, { status: 404 });
     }
 
-    const isAllowed =
-      isSuperAdmin(session.rbacRole) ||
-      session.rbacRole === "ADVISOR" ||
-      (session.rbacRole === "CORE_LEAD" &&
-        session.supervisedWings.includes(existing.wingId)) ||
-      session.wingId === existing.wingId;
-
-    if (!isAllowed) {
+    if (
+      !canActorUpdateTask(
+        ctx.member,
+        ctx.permissions,
+        existing,
+        members,
+        wings
+      )
+    ) {
       return NextResponse.json(
-        { error: "Forbidden: Task belongs to another wing." },
+        { error: "Forbidden: You cannot modify this task." },
         { status: 403 }
       );
     }
 
-    const updated = await updateWingTaskStatus(existing.id, parsed.data.status);
+    // Explicit reminder push back to assignee
+    if (parsed.data.sendReminder) {
+      if (!ctx.permissions.can_assign_tasks && !isSuperAdmin(ctx.member.rbacRole)) {
+        return NextResponse.json(
+          { error: "Forbidden: Task assignment/reminder permission required." },
+          { status: 403 }
+        );
+      }
+      if (existing.assignedTo) {
+        await createNotificationRecord({
+          username: existing.assignedTo,
+          title: "Pending / Overdue Task Reminder",
+          message: `${ctx.member.name} sent a reminder for "${existing.title}" (Status: ${existing.status}, Due ${existing.dueDate}).`,
+          link: "/dashboard?tab=tasks",
+          type: "task_overdue",
+          relatedTaskId: existing.id,
+        });
+      }
+      return NextResponse.json({ task: existing, reminded: true });
+    }
+
+    const nextStatus = parsed.data.status
+      ? normalizeTaskStatus(parsed.data.status)
+      : undefined;
+
+    const updated = await updateWingTaskStatus(
+      existing.id,
+      nextStatus,
+      parsed.data.description
+    );
     if (!updated) {
       return NextResponse.json({ error: "Task not found." }, { status: 404 });
     }
 
+    const actorLower = ctx.member.username.toLowerCase();
+    const assignerLower = (updated.assignedBy || "").toLowerCase();
+    if (assignerLower && assignerLower !== actorLower) {
+      if (updated.status === "Completed") {
+        await createNotificationRecord({
+          username: assignerLower,
+          title: "Task Completed",
+          message: `${ctx.member.name} completed "${updated.title}".`,
+          link: "/dashboard?tab=tasks",
+          type: "task_completed",
+          relatedTaskId: updated.id,
+        });
+      } else if (updated.status === "Pending") {
+        await createNotificationRecord({
+          username: assignerLower,
+          title: "Task Marked Pending",
+          message: `${ctx.member.name} moved "${updated.title}" to Pending review.`,
+          link: "/dashboard?tab=tasks",
+          type: "task_pending",
+          relatedTaskId: updated.id,
+        });
+      }
+    }
+
     await appendAuditLog(
-      session.name,
-      session.rbacRole,
-      "WING_TASK_UPDATED",
+      ctx.member.name,
+      ctx.member.rbacRole,
+      "TASK_UPDATED",
       `${updated.title} -> ${updated.status}`
     );
 

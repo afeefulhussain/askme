@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS public.users (
   supervised_wings TEXT[] NOT NULL DEFAULT '{}',
   reports_to TEXT,
   portal_responsibilities TEXT,
+  reports_to_username TEXT,
+  feature_permissions JSONB NOT NULL DEFAULT '{}'::jsonb,
   university_chapter TEXT NOT NULL DEFAULT 'IMAC, UET Lahore',
   roll_number TEXT,
   department TEXT,
@@ -119,6 +121,7 @@ CREATE TABLE IF NOT EXISTS public.events (
   attendee_count INTEGER NOT NULL DEFAULT 0,
   submitted_by TEXT NOT NULL,
   poster_image TEXT,
+  gallery_urls TEXT[] NOT NULL DEFAULT '{}',
   external_registration_url TEXT,
   schedule JSONB NOT NULL DEFAULT '[]',
   speaker JSONB NOT NULL DEFAULT '{}',
@@ -209,17 +212,96 @@ CREATE TABLE IF NOT EXISTS public.endorsements (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 12. tasks (Wing deliverables)
+-- 12. tasks (Trello-style Wing & Reporting Deliverables)
 CREATE TABLE IF NOT EXISTS public.tasks (
   id TEXT PRIMARY KEY,
   wing_id TEXT NOT NULL,
   title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
   owner_name TEXT NOT NULL,
   owner_role TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'Planned',
+  assigned_by TEXT NOT NULL DEFAULT '',
+  assigned_by_name TEXT NOT NULL DEFAULT '',
+  assigned_to TEXT NOT NULL DEFAULT '',
+  assigned_to_name TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'Assigned',
   due_date TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 12b. notifications (In-App Task Assignment, Overdue Reminders & Completion Alerts)
+CREATE TABLE IF NOT EXISTS public.notifications (
+  id TEXT PRIMARY KEY,
+  user_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
+  username TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL,
+  message TEXT NOT NULL,
+  link TEXT NOT NULL DEFAULT '/dashboard',
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  notification_type TEXT NOT NULL DEFAULT 'general',
+  related_task_id TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- 12c. organization_settings & role_history (Dynamic Hierarchy & Tenure Audit)
+CREATE TABLE IF NOT EXISTS public.organization_settings (
+  id TEXT PRIMARY KEY DEFAULT 'default',
+  top_title TEXT NOT NULL DEFAULT 'President',
+  role_titles JSONB NOT NULL DEFAULT '{
+    "PUBLIC_VISITOR": "Public Visitor",
+    "PENDING_APPLICANT": "Pending Applicant",
+    "APPROVED_MEMBER": "Member",
+    "CO_DIRECTOR": "Wing Co-Director",
+    "DIRECTOR": "Wing Director",
+    "CORE_LEAD": "Core Team Lead",
+    "CORE_AUDITOR": "Core Finance Auditor",
+    "ADVISOR": "Faculty Advisor (Patron)",
+    "SUPER_ADMIN": "President"
+  }'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.role_history (
+  id TEXT PRIMARY KEY,
+  user_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
+  username TEXT NOT NULL,
+  member_name TEXT NOT NULL,
+  previous_role TEXT,
+  new_role TEXT,
+  previous_designation TEXT,
+  new_designation TEXT,
+  previous_wing_id TEXT,
+  new_wing_id TEXT,
+  previous_reports_to TEXT,
+  new_reports_to TEXT,
+  changed_by TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  changed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE OR REPLACE VIEW public.directorates AS
+SELECT
+  id,
+  slug,
+  name,
+  directorate,
+  code,
+  lead,
+  lead_username,
+  co_lead,
+  co_lead_username,
+  reports_to,
+  reports_to_username,
+  role_summary,
+  tagline,
+  mandate,
+  focus,
+  tools,
+  status,
+  initiatives_count,
+  updated_at
+FROM public.wings;
 
 -- 13. finance_records (Independent Audit & Budget Ledger)
 CREATE TABLE IF NOT EXISTS public.finance_records (
@@ -304,6 +386,11 @@ CREATE INDEX IF NOT EXISTS idx_applications_email ON public.applications (LOWER(
 CREATE INDEX IF NOT EXISTS idx_applications_status_submitted ON public.applications (status, created_at DESC);
 
 CREATE INDEX IF NOT EXISTS idx_tasks_wing ON public.tasks (wing_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_tasks_assigned_to ON public.tasks (LOWER(assigned_to), status, due_date);
+CREATE INDEX IF NOT EXISTS idx_tasks_assigned_by ON public.tasks (LOWER(assigned_by), status);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON public.notifications (user_id, is_read, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_username_read ON public.notifications (LOWER(username), is_read, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_role_history_username_ts ON public.role_history (LOWER(username), changed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_ts ON public.audit_logs (timestamp DESC);
 
 -- Enable Row-Level Security (Service Role bypasses cleanly in server routes; anon reads safe rows only)
@@ -316,11 +403,18 @@ ALTER TABLE public.blogs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.certificates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.endorsements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tasks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.organization_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.role_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.finance_records ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Public wings readable" ON public.wings;
 CREATE POLICY "Public wings readable" ON public.wings FOR SELECT USING (TRUE);
+
+DROP POLICY IF EXISTS "Public organization settings readable" ON public.organization_settings;
+CREATE POLICY "Public organization settings readable" ON public.organization_settings FOR SELECT USING (TRUE);
 
 DROP POLICY IF EXISTS "Public portfolios readable" ON public.member_profiles;
 CREATE POLICY "Public portfolios readable" ON public.member_profiles FOR SELECT USING (is_public = TRUE);

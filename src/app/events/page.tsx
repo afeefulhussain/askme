@@ -25,7 +25,10 @@ export default async function EventsPage() {
     res.items.length > 0 || isSupabaseConfigured()
       ? res.items
       : EVENTS.filter(
-          (e) => e.status !== "Pending Approval" && e.status !== "Rejected"
+          (e) =>
+            e.status !== "Pending Approval" &&
+            e.status !== "Rejected" &&
+            e.status !== "Archived"
         );
 
   return (

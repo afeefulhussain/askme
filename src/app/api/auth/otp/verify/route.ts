@@ -81,6 +81,12 @@ export async function POST(req: NextRequest) {
         { status: 404 }
       );
     }
+    if (member.accountStatus === "removed") {
+      return NextResponse.json(
+        { error: "This AXON portal account has been removed or deactivated." },
+        { status: 403 }
+      );
+    }
 
     const sessionUser: SessionUser = {
       username: member.username,
@@ -92,6 +98,7 @@ export async function POST(req: NextRequest) {
       wing: member.wing,
       supervisedWings: member.supervisedWings || [],
       avatar: member.avatar,
+      featurePermissions: member.featurePermissions,
     };
 
     const token = signSession(sessionUser);

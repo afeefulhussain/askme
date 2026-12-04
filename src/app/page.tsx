@@ -45,7 +45,9 @@ export default async function HomePage() {
       (e) =>
         e.status !== "Completed" &&
         e.status !== "Pending Approval" &&
-        e.status !== "Rejected"
+        e.status !== "Rejected" &&
+        e.status !== "Cancelled" &&
+        e.status !== "Archived"
     )
     .slice(0, 2);
 
@@ -299,7 +301,7 @@ export default async function HomePage() {
                   href={`/events/${evt.slug}`}
                   className="px-4 py-2 bg-cyan-axon text-white dark:text-[#07090E] font-bold uppercase rounded hover:opacity-90 transition-opacity text-center"
                 >
-                  View Syllabus &amp; RSVP
+                  View Details &amp; Register
                 </Link>
               </div>
             </div>

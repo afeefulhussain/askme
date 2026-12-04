@@ -39,6 +39,10 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ member: sanitizeSessionMember(member) });
     }
 
+    if (!member.isPublic || member.rbacRole === "PENDING_APPLICANT") {
+      return NextResponse.json({ error: "Member not found." }, { status: 404 });
+    }
+
     return NextResponse.json({ member: sanitizePublicMember(member) });
   } catch (err) {
     return handleApiError(err, "Failed to fetch member profile.");

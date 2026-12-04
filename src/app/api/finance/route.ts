@@ -1,17 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleApiError } from "@/lib/apiResponse";
-import { canViewFinanceAndAudit, getServerSession } from "@/lib/auth";
-import { getFinanceAndAuditData, moderateFinanceRecord } from "@/lib/db";
-import { financeModerationSchema } from "@/lib/validation";
+import {
+  canModifyFinanceLedger,
+  canViewFinanceAndAudit,
+} from "@/lib/auth";
+import {
+  createFinanceRecord,
+  getFinanceAndAuditData,
+  moderateFinanceRecord,
+} from "@/lib/db";
+import { getAuthenticatedContext } from "@/lib/sessionContext";
+import { financeCreateSchema, financeModerationSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const session = await getServerSession();
-    if (!session || !canViewFinanceAndAudit(session.rbacRole)) {
+    const ctx = await getAuthenticatedContext();
+    if (
+      !ctx ||
+      !canViewFinanceAndAudit(ctx.member.rbacRole, ctx.permissions)
+    ) {
       return NextResponse.json(
-        { error: "Unauthorized: Finance Auditor or Executive access required." },
+        { error: "Unauthorized: Finance viewing permission required." },
         { status: 403 }
       );
     }
@@ -24,16 +35,20 @@ export async function GET() {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const session = await getServerSession();
-    if (!session || !canViewFinanceAndAudit(session.rbacRole)) {
+    const ctx = await getAuthenticatedContext();
+    if (
+      !ctx ||
+      !canViewFinanceAndAudit(ctx.member.rbacRole, ctx.permissions)
+    ) {
       return NextResponse.json(
         {
           error:
-            "Unauthorized: Only Finance Auditor or Super Admin may update ledger status.",
+            "Unauthorized: Finance audit permission is disabled for this account.",
         },
         { status: 403 }
       );
     }
+    const session = ctx.session;
 
     const raw = await req.json();
     const parsed = financeModerationSchema.safeParse(raw);
@@ -64,4 +79,51 @@ export async function PATCH(req: NextRequest) {
   } catch (err) {
     return handleApiError(err, "Failed to update finance record.");
   }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const ctx = await getAuthenticatedContext();
+    if (!ctx || !canModifyFinanceLedger(ctx.member.rbacRole)) {
+      return NextResponse.json(
+        {
+          error:
+            "Forbidden: Core Finance Auditor and Advisor accounts cannot add new finance entries. Only SUPER_ADMIN is permitted.",
+        },
+        { status: 403 }
+      );
+    }
+    const session = ctx.session;
+
+    const raw = await req.json();
+    const parsed = financeCreateSchema.safeParse(raw);
+    if (!parsed.success) {
+      return NextResponse.json(
+        {
+          error:
+            parsed.error.issues[0]?.message || "Invalid finance entry payload.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const record = await createFinanceRecord(
+      parsed.data,
+      session.name,
+      session.rbacRole
+    );
+    return NextResponse.json({ record }, { status: 201 });
+  } catch (err) {
+    return handleApiError(err, "Failed to create finance record.");
+  }
+}
+
+export async function DELETE() {
+  return NextResponse.json(
+    {
+      error:
+        "Forbidden: Finance ledger records are immutable and cannot be deleted.",
+    },
+    { status: 403 }
+  );
 }

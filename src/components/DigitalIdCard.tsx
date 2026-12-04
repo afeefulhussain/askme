@@ -91,23 +91,74 @@ export default function DigitalIdCard({ member }: DigitalIdCardProps) {
       ctx.lineTo(994, 152);
       ctx.stroke();
 
-      // Avatar monogram frame
+      // Avatar portrait with monogram fallback
       ctx.fillStyle = "#101622";
       ctx.fillRect(56, 186, 210, 240);
-      ctx.strokeStyle = "#1E2738";
-      ctx.strokeRect(56, 186, 210, 240);
 
-      const initials = member.name
-        .split(" ")
-        .map((n) => n[0])
-        .join("")
-        .slice(0, 2)
-        .toUpperCase();
-      ctx.fillStyle = "#00F0FF";
-      ctx.font = "bold 64px Georgia, serif";
-      ctx.textAlign = "center";
-      ctx.fillText(initials, 161, 324);
-      ctx.textAlign = "left";
+      let drewAvatar = false;
+      if (member.avatar) {
+        const avatarLoaded = await new Promise<HTMLImageElement | null>(
+          (resolve) => {
+            const img = new window.Image();
+            img.crossOrigin = "anonymous";
+            const timeoutId = window.setTimeout(() => resolve(null), 2500);
+            img.onload = () => {
+              window.clearTimeout(timeoutId);
+              resolve(img);
+            };
+            img.onerror = () => {
+              window.clearTimeout(timeoutId);
+              resolve(null);
+            };
+            img.src = member.avatar;
+          }
+        );
+
+        if (avatarLoaded && avatarLoaded.width > 0 && avatarLoaded.height > 0) {
+          try {
+            const boxX = 56;
+            const boxY = 186;
+            const boxW = 210;
+            const boxH = 240;
+            const scale = Math.max(
+              boxW / avatarLoaded.width,
+              boxH / avatarLoaded.height
+            );
+            const drawW = avatarLoaded.width * scale;
+            const drawH = avatarLoaded.height * scale;
+            const drawX = boxX + (boxW - drawW) / 2;
+            const drawY = boxY + (boxH - drawH) / 2;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(boxX, boxY, boxW, boxH);
+            ctx.clip();
+            ctx.drawImage(avatarLoaded, drawX, drawY, drawW, drawH);
+            ctx.restore();
+            drewAvatar = true;
+          } catch {
+            drewAvatar = false;
+          }
+        }
+      }
+
+      if (!drewAvatar) {
+        const initials = member.name
+          .split(" ")
+          .map((n) => n[0])
+          .join("")
+          .slice(0, 2)
+          .toUpperCase();
+        ctx.fillStyle = "#00F0FF";
+        ctx.font = "bold 64px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.fillText(initials, 161, 324);
+        ctx.textAlign = "left";
+      }
+
+      ctx.strokeStyle = "#1E2738";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(56, 186, 210, 240);
 
       // Member Metadata
       ctx.fillStyle = "#94A3B8";

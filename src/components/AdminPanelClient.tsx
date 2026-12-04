@@ -26,7 +26,9 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
+import AdminGovernancePanel from "@/components/AdminGovernancePanel";
 import LogoutButton from "@/components/LogoutButton";
+import TaskBoardWorkspace from "@/components/TaskBoardWorkspace";
 import ThemeToggle from "@/components/ThemeToggle";
 import type {
   AuditLog,
@@ -36,18 +38,23 @@ import type {
   ContactInquiry,
   FinanceRecord,
   MembershipApplication,
+  OrganizationSettings,
   PortalRole,
   Project,
-  PublicAxonMember,
+  RoleHistoryEntry,
+  SafeSessionMember,
   SessionUser,
+  UserFeaturePermissions,
   VerifiedCertificate,
   Wing,
   WingTask,
 } from "@/lib/types";
 import {
+  canAccessAdmin,
   canApproveApplications,
   canApproveEventsAndContent,
   canCreateEventProposal,
+  canEndorseMembers,
   canResetPasswords,
   canUploadCertificateCsv,
   canViewFinanceAndAudit,
@@ -57,6 +64,10 @@ import {
 
 interface AdminPanelClientProps {
   sessionUser: SessionUser;
+  currentMember: SafeSessionMember;
+  userPermissions: UserFeaturePermissions;
+  organizationSettings: OrganizationSettings;
+  initialRoleHistory: RoleHistoryEntry[];
   initialApplications: MembershipApplication[];
   initialCertificates: VerifiedCertificate[];
   initialProjects: Project[];
@@ -67,7 +78,8 @@ interface AdminPanelClientProps {
   initialAuditLogs: AuditLog[];
   initialInquiries: ContactInquiry[];
   initialJobs: BackgroundJob[];
-  membersList: PublicAxonMember[];
+  membersList: SafeSessionMember[];
+  assignableTargets: SafeSessionMember[];
   allWings: Wing[];
   scopedWings: Wing[];
 }
@@ -85,6 +97,10 @@ type AdminTab =
 
 export default function AdminPanelClient({
   sessionUser,
+  currentMember,
+  userPermissions,
+  organizationSettings: initialOrgSettings,
+  initialRoleHistory,
   initialApplications,
   initialCertificates,
   initialProjects,
@@ -95,23 +111,58 @@ export default function AdminPanelClient({
   initialAuditLogs,
   initialInquiries,
   initialJobs,
-  membersList,
-  allWings,
-  scopedWings,
+  membersList: initialMembersList,
+  assignableTargets,
+  allWings: initialAllWings,
+  scopedWings: initialScopedWings,
 }: AdminPanelClientProps) {
+  const [orgSettings, setOrgSettings] =
+    useState<OrganizationSettings>(initialOrgSettings);
+  const [roleHistory, setRoleHistory] =
+    useState<RoleHistoryEntry[]>(initialRoleHistory);
+  const [membersList, setMembersList] =
+    useState<SafeSessionMember[]>(initialMembersList);
+  const [allWingsState, setAllWingsState] = useState<Wing[]>(initialAllWings);
+
   const isSuper = isSuperAdmin(sessionUser.rbacRole);
-  const canApproveApps = canApproveApplications(sessionUser.rbacRole);
+  const canApproveApps = canApproveApplications(
+    sessionUser.rbacRole,
+    userPermissions
+  );
   const canManagePasswords = canResetPasswords(sessionUser.rbacRole);
-  const canApproveAll = canApproveEventsAndContent(sessionUser.rbacRole);
-  const canProposeEvent = canCreateEventProposal(sessionUser.rbacRole);
+  const canApproveAll = canApproveEventsAndContent(
+    sessionUser.rbacRole,
+    userPermissions
+  );
+  const canProposeEvent = canCreateEventProposal(
+    sessionUser.rbacRole,
+    userPermissions
+  );
   const canUploadCsv = canUploadCertificateCsv(
     sessionUser.rbacRole,
-    sessionUser.wingId
+    sessionUser.wingId,
+    userPermissions
   );
-  const canSeeFinance = canViewFinanceAndAudit(sessionUser.rbacRole);
+  const canSeeFinance = canViewFinanceAndAudit(
+    sessionUser.rbacRole,
+    userPermissions
+  );
+  const canAssignTasks = userPermissions.can_assign_tasks;
+  const scopedWings = isSuper ? allWingsState : initialScopedWings;
+  const allWings = allWingsState;
 
   const defaultTab: AdminTab =
-    sessionUser.rbacRole === "CORE_AUDITOR" ? "finance" : "applications";
+    sessionUser.rbacRole === "CORE_AUDITOR"
+      ? "finance"
+      : canApproveApps || canAccessAdmin(sessionUser.rbacRole)
+      ? "applications"
+      : canUploadCsv
+      ? "certificates"
+      : canProposeEvent
+      ? "events"
+      : canApproveAll
+      ? "moderation"
+      : "wings";
   const [activeTab, setActiveTab] = useState<AdminTab>(defaultTab);
 
   // Applications (debounced search + server-side pagination)
@@ -143,6 +194,7 @@ export default function AdminPanelClient({
     scopedWings[0]?.id || "technical"
   );
   const [evtPosterImage, setEvtPosterImage] = useState("/assets/poster-launch.png");
+  const [evtGalleryUrls, setEvtGalleryUrls] = useState("");
   const [evtExternalUrl, setEvtExternalUrl] = useState("");
   const [evtScheduleInput, setEvtScheduleInput] = useState(
     "18:00 PKT | Opening Briefing & Architecture | " + sessionUser.name
@@ -185,6 +237,31 @@ export default function AdminPanelClient({
   const [blogs, setBlogs] = useState<BlogPost[]>(initialBlogs);
   const [financeList, setFinanceList] = useState<FinanceRecord[]>(initialFinance);
 
+  // Certificate Inline Editing (SUPER_ADMIN Only)
+  const [editingCertCode, setEditingCertCode] = useState<string | null>(null);
+  const [editCertRecipient, setEditCertRecipient] = useState("");
+  const [editCertRole, setEditCertRole] = useState("");
+  const [editCertMemberId, setEditCertMemberId] = useState("");
+  const [editCertDate, setEditCertDate] = useState("");
+  const [editCertType, setEditCertType] = useState<VerifiedCertificate["type"]>(
+    "Technical Distinction"
+  );
+  const [certEditBusy, setCertEditBusy] = useState(false);
+  const [certEditError, setCertEditError] = useState<string | null>(null);
+
+  // Finance Ledger Creation (SUPER_ADMIN Only)
+  const [finTitle, setFinTitle] = useState("");
+  const [finWing, setFinWing] = useState(allWings[0]?.id || "core");
+  const [finCategory, setFinCategory] =
+    useState<FinanceRecord["category"]>("Budget Allocation");
+  const [finAmountPkr, setFinAmountPkr] = useState("");
+  const [finDate, setFinDate] = useState("2026-12-01");
+  const [finStatus, setFinStatus] =
+    useState<FinanceRecord["status"]>("Pending Audit");
+  const [finBusy, setFinBusy] = useState(false);
+  const [finNotice, setFinNotice] = useState<string | null>(null);
+  const [finError, setFinError] = useState<string | null>(null);
+
   // Password Governance (SUPER_ADMIN Only)
   const [userSearch, setUserSearch] = useState("");
   const [resetUsername, setResetUsername] = useState(
@@ -198,10 +275,6 @@ export default function AdminPanelClient({
 
   // Tasks & Endorsements
   const [tasks, setTasks] = useState<WingTask[]>(initialTasks);
-  const [taskTitle, setTaskTitle] = useState("");
-  const [taskWing, setTaskWing] = useState(scopedWings[0]?.id || "technical");
-  const [taskOwner, setTaskOwner] = useState(sessionUser.name);
-  const [taskDue, setTaskDue] = useState("2026-12-08");
 
   const [endorseTarget, setEndorseTarget] = useState(
     membersList[0]?.username || "afeef"
@@ -374,6 +447,10 @@ export default function AdminPanelClient({
           wingId: evtWing,
           capacity: 200,
           posterImage: evtPosterImage.trim() || "/assets/poster-launch.png",
+          galleryUrls: evtGalleryUrls
+            .split(/[\n,]+/)
+            .map((u) => u.trim())
+            .filter(Boolean),
           externalRegistrationUrl: evtExternalUrl.trim() || undefined,
           schedule: scheduleItems,
           speakerName: evtSpeakerName,
@@ -394,6 +471,7 @@ export default function AdminPanelClient({
       setEvents([data.event, ...events]);
       setEvtTitle("");
       setEvtDescription("");
+      setEvtGalleryUrls("");
       setEvtNotice(
         `Event "${data.event.title}" logged as "${data.event.status}". Super Admin approval publishes /events/${data.event.slug} and triggers the live visitor banner.`
       );
@@ -404,7 +482,7 @@ export default function AdminPanelClient({
 
   const handleModerateEvent = async (
     id: string,
-    status: "Registrations Open" | "Rejected"
+    status: "Registrations Open" | "Cancelled" | "Archived" | "Rejected"
   ) => {
     const res = await fetch("/api/events", {
       method: "PATCH",
@@ -416,6 +494,99 @@ export default function AdminPanelClient({
       setEvents(events.map((evt) => (evt.id === id ? data.event : evt)));
       window.dispatchEvent(new Event("axon-events-changed"));
       void refreshJobs();
+    }
+  };
+
+  const startCertEdit = (cert: VerifiedCertificate) => {
+    setEditingCertCode(cert.certCode);
+    setEditCertRecipient(cert.recipientName);
+    setEditCertRole(cert.eventOrRole);
+    setEditCertMemberId(cert.memberId || "");
+    setEditCertDate(cert.issueDate);
+    setEditCertType(cert.type);
+    setCertEditError(null);
+  };
+
+  const handleSaveCertificateEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (
+      sessionUser.rbacRole !== "SUPER_ADMIN" ||
+      !editingCertCode ||
+      actionLockRef.current
+    ) {
+      return;
+    }
+    actionLockRef.current = true;
+    setCertEditBusy(true);
+    setCertEditError(null);
+    try {
+      const res = await fetch("/api/certificates", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          certCode: editingCertCode,
+          recipientName: editCertRecipient.trim(),
+          eventOrRole: editCertRole.trim(),
+          memberId: editCertMemberId.trim(),
+          issueDate: editCertDate.trim(),
+          type: editCertType,
+        }),
+      });
+      const data = (await res.json()) as {
+        certificate?: VerifiedCertificate;
+        error?: string;
+      };
+      if (!res.ok || !data.certificate) {
+        setCertEditError(data.error || "Failed to update certificate metadata.");
+        return;
+      }
+      setCertificates(
+        certificates.map((c) =>
+          c.certCode === editingCertCode ? data.certificate! : c
+        )
+      );
+      setEditingCertCode(null);
+    } finally {
+      setCertEditBusy(false);
+      actionLockRef.current = false;
+    }
+  };
+
+  const handleCreateFinanceRecord = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (sessionUser.rbacRole !== "SUPER_ADMIN" || actionLockRef.current) return;
+    actionLockRef.current = true;
+    setFinBusy(true);
+    setFinNotice(null);
+    setFinError(null);
+    try {
+      const res = await fetch("/api/finance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: finTitle.trim(),
+          wingId: finWing,
+          category: finCategory,
+          amountPkr: Number(finAmountPkr),
+          status: finStatus,
+          date: finDate.trim() || undefined,
+        }),
+      });
+      const data = (await res.json()) as {
+        record?: FinanceRecord;
+        error?: string;
+      };
+      if (!res.ok || !data.record) {
+        setFinError(data.error || "Failed to record ledger entry.");
+        return;
+      }
+      setFinanceList([data.record, ...financeList]);
+      setFinTitle("");
+      setFinAmountPkr("");
+      setFinNotice(`Recorded immutable finance entry "${data.record.title}".`);
+    } finally {
+      setFinBusy(false);
+      actionLockRef.current = false;
     }
   };
 
@@ -614,42 +785,6 @@ export default function AdminPanelClient({
     }
   };
 
-  const handleCreateTask = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!taskTitle.trim()) return;
-    const res = await fetch("/api/tasks", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        wingId: taskWing,
-        title: taskTitle,
-        ownerName: taskOwner,
-        ownerRole: formatRbacLabel(sessionUser.rbacRole),
-        dueDate: taskDue,
-      }),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { task: WingTask };
-      setTasks([data.task, ...tasks]);
-      setTaskTitle("");
-    }
-  };
-
-  const handleUpdateTaskStatus = async (
-    id: string,
-    status: WingTask["status"]
-  ) => {
-    const res = await fetch("/api/tasks", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, status }),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { task: WingTask };
-      setTasks(tasks.map((t) => (t.id === id ? data.task : t)));
-    }
-  };
-
   const handleAwardEndorsement = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await fetch("/api/endorsements", {
@@ -675,13 +810,18 @@ export default function AdminPanelClient({
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    ...(sessionUser.rbacRole !== "CORE_AUDITOR"
+    ...(sessionUser.rbacRole !== "CORE_AUDITOR" &&
+    (canApproveApps || canAccessAdmin(sessionUser.rbacRole))
       ? [
           {
             id: "applications" as const,
             label: `Applications (${applications.filter((a) => a.status === "Pending").length})`,
             icon: UserCheck,
           },
+        ]
+      : []),
+    ...(sessionUser.rbacRole !== "CORE_AUDITOR" && (canProposeEvent || isSuper)
+      ? [
           {
             id: "events" as const,
             label: `Events (${events.filter((e) => e.status === "Pending Approval").length} pending)`,
@@ -698,16 +838,22 @@ export default function AdminPanelClient({
           },
         ]
       : []),
-    ...(sessionUser.rbacRole !== "CORE_AUDITOR"
+    ...(sessionUser.rbacRole !== "CORE_AUDITOR" &&
+    (canApproveAll || canAccessAdmin(sessionUser.rbacRole))
       ? [
           {
             id: "moderation" as const,
             label: "Content Review",
             icon: FileText,
           },
+        ]
+      : []),
+    ...(sessionUser.rbacRole !== "CORE_AUDITOR" &&
+    (canAssignTasks || tasks.length > 0)
+      ? [
           {
             id: "tasks" as const,
-            label: `Wing Tasks (${tasks.length})`,
+            label: `Task Board (${tasks.length})`,
             icon: ClipboardList,
           },
         ]
@@ -721,7 +867,7 @@ export default function AdminPanelClient({
           },
         ]
       : []),
-    ...(sessionUser.rbacRole !== "CORE_AUDITOR"
+    ...(canEndorseMembers(sessionUser.rbacRole)
       ? [
           {
             id: "endorsements" as const,
@@ -734,14 +880,14 @@ export default function AdminPanelClient({
       ? [
           {
             id: "users" as const,
-            label: `Users & Passwords (${membersList.length})`,
+            label: `Users, Roles & Toggles (${membersList.length})`,
             icon: KeyRound,
           },
         ]
       : []),
     {
       id: "wings" as const,
-      label: "Governance Hierarchy",
+      label: isSuper ? "Hierarchy, Titles & Wings" : "Governance Hierarchy",
       icon: Layers,
     },
   ];
@@ -754,7 +900,8 @@ export default function AdminPanelClient({
           <div className="flex items-center gap-2 text-cyan-axon text-[11px] mb-1">
             <span className="w-2 h-2 rounded-full bg-circuit-green"></span>
             <span>
-              INTERNAL PORTAL // {formatRbacLabel(sessionUser.rbacRole).toUpperCase()}
+              INTERNAL PORTAL //{" "}
+              {formatRbacLabel(sessionUser.rbacRole, orgSettings).toUpperCase()}
             </span>
           </div>
           <h1 className="font-serif text-2xl sm:text-3xl font-bold text-ink font-sans">
@@ -766,14 +913,14 @@ export default function AdminPanelClient({
             {sessionUser.memberId}) — Scope:{" "}
             <span className="text-cyan-axon">
               {isSuper
-                ? "Full Organization (11 Wings)"
+                ? `Full Organization (${allWings.length} Directorates)`
                 : sessionUser.rbacRole === "CORE_LEAD"
-                ? `Core Lead: ${scopedWings.map((w) => w.name).join(", ")}`
+                ? `Core Lead (Allotted Directors: ${scopedWings.map((w) => w.lead).join(", ")})`
                 : sessionUser.rbacRole === "CORE_AUDITOR"
                 ? "Independent Audit Line (Budgets, Sponsorships & Logs)"
                 : sessionUser.rbacRole === "ADVISOR"
                 ? "Faculty Patron Overview"
-                : `${sessionUser.wing} Directorate`}
+                : `${sessionUser.wing} Directorate (${assignableTargets.length} team)`}
             </span>
           </p>
         </div>
@@ -1209,6 +1356,18 @@ export default function AdminPanelClient({
                   <option value="/assets/poster-hardware.png">Hardware / RTL Plate</option>
                 </select>
               </div>
+              <div>
+                <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
+                  Gallery Photo URLs (comma or newline separated, optional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={evtGalleryUrls}
+                  onChange={(e) => setEvtGalleryUrls(e.target.value)}
+                  placeholder="/assets/poster-systems.png, https://..."
+                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
+                />
+              </div>
 
               <div>
                 <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
@@ -1298,6 +1457,30 @@ export default function AdminPanelClient({
                     </button>
                   </div>
                 )}
+                {canApproveAll &&
+                  evt.status !== "Pending Approval" &&
+                  evt.status !== "Archived" && (
+                    <div className="flex items-center gap-2 shrink-0">
+                      {evt.status !== "Cancelled" && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleModerateEvent(evt.id, "Cancelled")
+                          }
+                          className="px-3 py-1.5 bg-void-subtle border border-void-border text-amber-500 hover:border-amber-500 rounded text-[10px] uppercase font-bold"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleModerateEvent(evt.id, "Archived")}
+                        className="px-3 py-1.5 bg-void-subtle border border-void-border text-slate-600 dark:text-slate-300 hover:border-cyan-axon rounded text-[10px] uppercase font-bold"
+                      >
+                        Archive
+                      </button>
+                    </div>
+                  )}
               </div>
             ))}
           </div>
@@ -1453,40 +1636,138 @@ export default function AdminPanelClient({
               {certificates.slice(0, 12).map((cert) => (
                 <div
                   key={cert.certCode}
-                  className="p-4 rounded-lg bg-void-card border border-void-border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="p-4 rounded-lg bg-void-card border border-void-border space-y-3"
                 >
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <span
-                        className={`px-2 py-0.5 rounded font-bold text-[10px] ${
-                          cert.status === "Active"
-                            ? "bg-circuit-green/20 text-circuit-green"
-                            : "bg-red-500/20 text-red-500"
-                        }`}
-                      >
-                        {cert.status.toUpperCase()}
-                      </span>
-                      <Link
-                        href={`/verify?code=${encodeURIComponent(cert.certCode)}`}
-                        className="text-cyan-axon font-bold hover:underline"
-                      >
-                        {cert.certCode}
-                      </Link>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2 mb-1">
+                        <span
+                          className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                            cert.status === "Active"
+                              ? "bg-circuit-green/20 text-circuit-green"
+                              : "bg-red-500/20 text-red-500"
+                          }`}
+                        >
+                          {cert.status.toUpperCase()}
+                        </span>
+                        <Link
+                          href={`/verify?code=${encodeURIComponent(cert.certCode)}`}
+                          className="text-cyan-axon font-bold hover:underline"
+                        >
+                          {cert.certCode}
+                        </Link>
+                      </div>
+                      <div className="font-serif text-sm font-bold text-ink font-sans">
+                        {cert.recipientName} — {cert.eventOrRole}
+                      </div>
                     </div>
-                    <div className="font-serif text-sm font-bold text-ink font-sans">
-                      {cert.recipientName} — {cert.eventOrRole}
+                    <div className="flex items-center gap-2 shrink-0">
+                      {sessionUser.rbacRole === "SUPER_ADMIN" && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            editingCertCode === cert.certCode
+                              ? setEditingCertCode(null)
+                              : startCertEdit(cert)
+                          }
+                          className="px-3 py-1.5 rounded border border-void-border text-cyan-axon hover:border-cyan-axon text-[10px] uppercase font-bold"
+                        >
+                          {editingCertCode === cert.certCode ? "Close" : "Edit"}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleToggleCertificate(cert.certCode)}
+                        className="px-3 py-1.5 rounded border border-void-border text-ink hover:border-cyan-axon text-[10px] uppercase flex items-center gap-1"
+                      >
+                        <Ban className="w-3 h-3" />
+                        <span>
+                          {cert.status === "Active" ? "Revoke" : "Restore"}
+                        </span>
+                      </button>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleToggleCertificate(cert.certCode)}
-                    className="px-3 py-1.5 rounded border border-void-border text-ink hover:border-cyan-axon text-[10px] uppercase flex items-center gap-1"
-                  >
-                    <Ban className="w-3 h-3" />
-                    <span>
-                      {cert.status === "Active" ? "Revoke" : "Restore"}
-                    </span>
-                  </button>
+                  {sessionUser.rbacRole === "SUPER_ADMIN" &&
+                    editingCertCode === cert.certCode && (
+                      <form
+                        onSubmit={handleSaveCertificateEdit}
+                        className="pt-3 border-t border-void-border grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs"
+                      >
+                        <input
+                          required
+                          value={editCertRecipient}
+                          onChange={(e) => setEditCertRecipient(e.target.value)}
+                          placeholder="Recipient Name"
+                          className="bg-void-400 border border-void-border rounded px-2.5 py-1.5 text-ink"
+                        />
+                        <input
+                          required
+                          value={editCertRole}
+                          onChange={(e) => setEditCertRole(e.target.value)}
+                          placeholder="Event or Leadership Role"
+                          className="bg-void-400 border border-void-border rounded px-2.5 py-1.5 text-ink"
+                        />
+                        <input
+                          value={editCertMemberId}
+                          onChange={(e) => setEditCertMemberId(e.target.value)}
+                          placeholder="Member ID (optional)"
+                          className="bg-void-400 border border-void-border rounded px-2.5 py-1.5 text-ink"
+                        />
+                        <input
+                          required
+                          value={editCertDate}
+                          onChange={(e) => setEditCertDate(e.target.value)}
+                          placeholder="YYYY-MM-DD"
+                          className="bg-void-400 border border-void-border rounded px-2.5 py-1.5 text-ink"
+                        />
+                        <select
+                          value={editCertType}
+                          onChange={(e) =>
+                            setEditCertType(
+                              e.target.value as VerifiedCertificate["type"]
+                            )
+                          }
+                          className="bg-void-400 border border-void-border rounded px-2.5 py-1.5 text-ink sm:col-span-2"
+                        >
+                          <option value="Technical Distinction">
+                            Technical Distinction
+                          </option>
+                          <option value="Leadership Appointment">
+                            Leadership Appointment
+                          </option>
+                          <option value="Workshop Speaker">
+                            Workshop Speaker
+                          </option>
+                          <option value="Hackathon Winner">
+                            Hackathon Winner
+                          </option>
+                          <option value="Event Attendance">
+                            Event Attendance
+                          </option>
+                        </select>
+                        {certEditError && (
+                          <div className="sm:col-span-2 text-red-500 font-mono text-[11px]">
+                            {certEditError}
+                          </div>
+                        )}
+                        <div className="sm:col-span-2 flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingCertCode(null)}
+                            className="px-3 py-1.5 rounded border border-void-border text-ink text-[10px] uppercase"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={certEditBusy}
+                            className="px-3 py-1.5 rounded bg-cyan-axon text-white dark:text-[#07090E] font-bold text-[10px] uppercase disabled:opacity-60"
+                          >
+                            {certEditBusy ? "Saving..." : "Save Changes"}
+                          </button>
+                        </div>
+                      </form>
+                    )}
                 </div>
               ))}
               {certTotalPages > 1 && (
@@ -1669,95 +1950,14 @@ export default function AdminPanelClient({
 
       {/* Tab: Wing Tasks & Internal Supervision */}
       {activeTab === "tasks" && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <form
-            onSubmit={handleCreateTask}
-            className="p-6 rounded-xl bg-void-card border border-void-border space-y-4 h-fit"
-          >
-            <h2 className="font-serif text-xl font-bold text-ink font-sans">
-              Assign Wing Deliverable
-            </h2>
-            <input
-              type="text"
-              required
-              value={taskTitle}
-              onChange={(e) => setTaskTitle(e.target.value)}
-              placeholder="Task title (e.g., Audit Q4 certificates)"
-              className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
-            />
-            <select
-              value={taskWing}
-              onChange={(e) => setTaskWing(e.target.value)}
-              className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
-            >
-              {scopedWings.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
-            <input
-              type="text"
-              required
-              value={taskOwner}
-              onChange={(e) => setTaskOwner(e.target.value)}
-              placeholder="Assigned Officer"
-              className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
-            />
-            <input
-              type="text"
-              required
-              value={taskDue}
-              onChange={(e) => setTaskDue(e.target.value)}
-              placeholder="Due date YYYY-MM-DD"
-              className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
-            />
-            <button
-              type="submit"
-              className="w-full py-2.5 bg-cyan-axon text-white dark:text-[#07090E] font-bold uppercase rounded"
-            >
-              Create Task
-            </button>
-          </form>
-
-          <div className="lg:col-span-2 space-y-3">
-            {tasks.map((t) => (
-              <div
-                key={t.id}
-                className="p-4 rounded-xl bg-void-card border border-void-border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div>
-                  <div className="flex items-center gap-2 text-[10px] mb-1">
-                    <span className="text-cyan-axon uppercase">{t.wingId}</span>
-                    <span className="text-ink-muted">•</span>
-                    <span className="text-ink-muted">Due: {t.dueDate}</span>
-                  </div>
-                  <div className="font-serif text-base font-bold text-ink font-sans">
-                    {t.title}
-                  </div>
-                  <div className="text-[11px] text-ink-muted">
-                    Owner: {t.ownerName} ({t.ownerRole})
-                  </div>
-                </div>
-                <select
-                  aria-label="Update task status"
-                  value={t.status}
-                  onChange={(e) =>
-                    handleUpdateTaskStatus(
-                      t.id,
-                      e.target.value as WingTask["status"]
-                    )
-                  }
-                  className="bg-void-400 border border-void-border rounded px-3 py-1.5 text-circuit-green text-[11px]"
-                >
-                  <option value="Planned">Planned</option>
-                  <option value="In Progress">In Progress</option>
-                  <option value="Completed">Completed</option>
-                </select>
-              </div>
-            ))}
-          </div>
-        </div>
+        <TaskBoardWorkspace
+          currentUser={currentMember}
+          initialTasks={tasks}
+          assignableTargets={assignableTargets}
+          wings={allWings}
+          canAssignTasks={canAssignTasks}
+          onTasksChange={setTasks}
+        />
       )}
 
       {/* Tab: Finance & Audit Logs */}
@@ -1767,6 +1967,98 @@ export default function AdminPanelClient({
             <h2 className="font-serif text-xl font-bold text-ink font-sans">
               Budgets, Sponsorships &amp; Expense Ledger
             </h2>
+            {sessionUser.rbacRole === "SUPER_ADMIN" ? (
+              <form
+                onSubmit={handleCreateFinanceRecord}
+                className="p-4 rounded-lg bg-void-card border border-void-border space-y-3 font-mono text-xs"
+              >
+                <div className="text-[10px] uppercase tracking-wider text-cyan-axon font-bold">
+                  Record New Ledger Entry (Super Admin Only — Immutable)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    required
+                    value={finTitle}
+                    onChange={(e) => setFinTitle(e.target.value)}
+                    placeholder="Entry Title (e.g., IMAC Lab Server Grant)"
+                    className="bg-void-400 border border-void-border rounded px-3 py-2 text-ink sm:col-span-2"
+                  />
+                  <select
+                    value={finWing}
+                    onChange={(e) => setFinWing(e.target.value)}
+                    className="bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
+                  >
+                    <option value="core">Executive Core</option>
+                    {allWings.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={finCategory}
+                    onChange={(e) =>
+                      setFinCategory(
+                        e.target.value as FinanceRecord["category"]
+                      )
+                    }
+                    className="bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
+                  >
+                    <option value="Budget Allocation">Budget Allocation</option>
+                    <option value="Sponsorship">Sponsorship</option>
+                    <option value="Expense">Expense</option>
+                  </select>
+                  <input
+                    required
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={finAmountPkr}
+                    onChange={(e) => setFinAmountPkr(e.target.value)}
+                    placeholder="Amount (PKR)"
+                    className="bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
+                  />
+                  <input
+                    value={finDate}
+                    onChange={(e) => setFinDate(e.target.value)}
+                    placeholder="YYYY-MM-DD"
+                    className="bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
+                  />
+                  <select
+                    value={finStatus}
+                    onChange={(e) =>
+                      setFinStatus(e.target.value as FinanceRecord["status"])
+                    }
+                    className="bg-void-400 border border-void-border rounded px-3 py-2 text-ink sm:col-span-2"
+                  >
+                    <option value="Pending Audit">Pending Audit</option>
+                    <option value="Approved">Approved</option>
+                    <option value="Settled">Settled</option>
+                  </select>
+                </div>
+                {finError && (
+                  <div className="text-red-500 text-[11px]">{finError}</div>
+                )}
+                {finNotice && (
+                  <div className="text-circuit-green text-[11px]">
+                    {finNotice}
+                  </div>
+                )}
+                <button
+                  type="submit"
+                  disabled={finBusy}
+                  className="px-4 py-2 rounded bg-cyan-axon text-white dark:text-[#07090E] font-bold text-[11px] uppercase disabled:opacity-60"
+                >
+                  {finBusy ? "Recording..." : "Add Finance Record"}
+                </button>
+              </form>
+            ) : (
+              <div className="p-3 rounded-lg bg-void-subtle border border-void-border font-mono text-[11px] text-slate-600 dark:text-slate-400">
+                Audit Read/Verify Mode: Finance entries cannot be added or
+                deleted by Auditor or Advisor accounts. You may review records
+                and update verification status below.
+              </div>
+            )}
             {financeList.map((f) => (
               <div
                 key={f.id}
@@ -1914,6 +2206,7 @@ export default function AdminPanelClient({
 
       {/* Tab: Users & Password Governance */}
       {activeTab === "users" && canManagePasswords && (
+        <div className="space-y-8">
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
           <form
             onSubmit={handleResetUserPassword}
@@ -2073,6 +2366,19 @@ export default function AdminPanelClient({
             </div>
           </div>
         </div>
+          <AdminGovernancePanel
+            mode="users"
+            isSuper={isSuper}
+            members={membersList}
+            wings={allWings}
+            organizationSettings={orgSettings}
+            roleHistory={roleHistory}
+            onMembersChange={setMembersList}
+            onWingsChange={setAllWingsState}
+            onSettingsChange={setOrgSettings}
+            onRoleHistoryChange={setRoleHistory}
+          />
+        </div>
       )}
 
       {/* Tab: Internal Governance Hierarchy */}
@@ -2104,6 +2410,18 @@ export default function AdminPanelClient({
               </div>
             ))}
           </div>
+          <AdminGovernancePanel
+            mode="wings"
+            isSuper={isSuper}
+            members={membersList}
+            wings={allWings}
+            organizationSettings={orgSettings}
+            roleHistory={roleHistory}
+            onMembersChange={setMembersList}
+            onWingsChange={setAllWingsState}
+            onSettingsChange={setOrgSettings}
+            onRoleHistoryChange={setRoleHistory}
+          />
         </div>
       )}
     </div>

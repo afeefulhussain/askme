@@ -171,7 +171,9 @@ export default function EventsDirectoryClient({
                       className={`px-2.5 py-0.5 rounded border text-[11px] font-semibold ${
                         evt.status === "Registrations Open"
                           ? "bg-circuit-green/15 text-circuit-green border-circuit-green/40"
-                          : evt.status === "Completed"
+                          : evt.status === "Cancelled" || evt.status === "Rejected"
+                          ? "bg-red-500/15 text-red-500 border-red-500/40"
+                          : evt.status === "Completed" || evt.status === "Archived"
                           ? "bg-void-subtle text-ink-muted border-void-border"
                           : "bg-cyan-axon/15 text-cyan-axon border-cyan-axon/35"
                       }`}
@@ -226,7 +228,7 @@ export default function EventsDirectoryClient({
                   href={`/events/${evt.slug}`}
                   className="px-4 py-2 bg-void-subtle border border-void-border hover:border-cyan-axon text-ink rounded font-medium transition-colors text-center flex items-center justify-center gap-1.5"
                 >
-                  <span>Details &amp; RSVP</span>
+                  <span>View &amp; Register</span>
                   <ArrowUpRight className="w-3 h-3 text-cyan-axon" />
                 </Link>
               </div>

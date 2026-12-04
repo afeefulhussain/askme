@@ -3,7 +3,6 @@ import { handleApiError } from "@/lib/apiResponse";
 import {
   canAccessAdmin,
   canUploadCertificateCsv,
-  getServerSession,
   isSuperAdmin,
 } from "@/lib/auth";
 import {
@@ -11,22 +10,31 @@ import {
   issueCertificateRecord,
   queryCertificates,
   toggleCertificateStatus,
+  updateCertificateRecord,
 } from "@/lib/db";
-import { certificateCreateSchema } from "@/lib/validation";
+import { getAuthenticatedContext } from "@/lib/sessionContext";
+import {
+  certificateCreateSchema,
+  certificateUpdateSchema,
+} from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const session = await getServerSession();
-    if (!session) {
+    const ctx = await getAuthenticatedContext();
+    if (!ctx) {
       return NextResponse.json(
         { error: "Authentication required." },
         { status: 401 }
       );
     }
+    const session = ctx.session;
 
-    if (canAccessAdmin(session.rbacRole)) {
+    if (
+      canAccessAdmin(session.rbacRole) ||
+      ctx.permissions.can_issue_certificates
+    ) {
       const all = await queryCertificates({ limit: 50 });
       return NextResponse.json({ certificates: all.items });
     }
@@ -49,16 +57,24 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getServerSession();
-    if (!session || !canUploadCertificateCsv(session.rbacRole, session.wingId)) {
+    const ctx = await getAuthenticatedContext();
+    if (
+      !ctx ||
+      !canUploadCertificateCsv(
+        ctx.member.rbacRole,
+        ctx.member.wingId,
+        ctx.permissions
+      )
+    ) {
       return NextResponse.json(
         {
           error:
-            "Unauthorized: Only Technical Directorate leadership or Super Admin may issue credentials.",
+            "Unauthorized: Certificate issuance permission is disabled for this account.",
         },
         { status: 403 }
       );
     }
+    const session = ctx.session;
 
     const raw = await req.json();
     const parsed = certificateCreateSchema.safeParse(raw);
@@ -101,27 +117,102 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const session = await getServerSession();
-    if (!session || !canUploadCertificateCsv(session.rbacRole, session.wingId)) {
+    const ctx = await getAuthenticatedContext();
+    if (
+      !ctx ||
+      !canUploadCertificateCsv(
+        ctx.member.rbacRole,
+        ctx.member.wingId,
+        ctx.permissions
+      )
+    ) {
       return NextResponse.json(
         {
           error:
-            "Unauthorized: Technical Directorate leadership or Super Admin required.",
+            "Unauthorized: Certificate management permission is disabled for this account.",
         },
         { status: 403 }
       );
     }
+    const session = ctx.session;
 
-    const body = (await req.json()) as { certCode?: string };
-    if (!body.certCode?.trim()) {
+    const raw = await req.json();
+    const parsed = certificateUpdateSchema.safeParse(raw);
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Certificate code is required." },
+        {
+          error:
+            parsed.error.issues[0]?.message ||
+            "Valid certificate code is required.",
+        },
         { status: 400 }
       );
     }
 
+    const d = parsed.data;
+    const hasMetadataEdit =
+      d.recipientName !== undefined ||
+      d.eventOrRole !== undefined ||
+      d.memberId !== undefined ||
+      d.issueDate !== undefined ||
+      d.type !== undefined;
+
+    if (hasMetadataEdit) {
+      if (!isSuperAdmin(session.rbacRole)) {
+        return NextResponse.json(
+          {
+            error:
+              "Forbidden: Only Super Admin may edit metadata on issued certificates.",
+          },
+          { status: 403 }
+        );
+      }
+
+      const updated = await updateCertificateRecord(
+        d,
+        session.name,
+        session.rbacRole
+      );
+      if (!updated) {
+        return NextResponse.json(
+          { error: "Certificate not found." },
+          { status: 404 }
+        );
+      }
+      return NextResponse.json({ certificate: updated });
+    }
+
+    if (d.status !== undefined) {
+      if (!isSuperAdmin(session.rbacRole)) {
+        const updated = await toggleCertificateStatus(
+          d.certCode,
+          session.name,
+          session.rbacRole
+        );
+        if (!updated) {
+          return NextResponse.json(
+            { error: "Certificate not found." },
+            { status: 404 }
+          );
+        }
+        return NextResponse.json({ certificate: updated });
+      }
+      const updated = await updateCertificateRecord(
+        { certCode: d.certCode, status: d.status },
+        session.name,
+        session.rbacRole
+      );
+      if (!updated) {
+        return NextResponse.json(
+          { error: "Certificate not found." },
+          { status: 404 }
+        );
+      }
+      return NextResponse.json({ certificate: updated });
+    }
+
     const updated = await toggleCertificateStatus(
-      body.certCode,
+      d.certCode,
       session.name,
       session.rbacRole
     );
@@ -133,6 +224,8 @@ export async function PATCH(req: NextRequest) {
     }
     return NextResponse.json({ certificate: updated });
   } catch (err) {
-    return handleApiError(err, "Failed to update certificate status.");
+    return handleApiError(err, "Failed to update certificate.");
   }
 }
+
+export const PUT = PATCH;

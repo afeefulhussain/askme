@@ -3,34 +3,38 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { WINGS } from "@/data/axonData";
+import { getAllWings } from "@/lib/db";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "11 Directorates & Operational Wings",
+  title: "Directorates & Operational Wings",
   description:
-    "Explore AXON's 11 specialized technical and operational wings, their Directors and Co-Directors, and active student initiatives originating at IMAC, UET Lahore.",
+    "Explore AXON's specialized technical and operational wings, their Directors and Co-Directors, and active student initiatives originating at IMAC, UET Lahore.",
   alternates: { canonical: "https://askme.pk/wings" },
 };
 
-export default function WingsPage() {
+export default async function WingsPage() {
+  const wings = await getAllWings(false).catch(() => WINGS);
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
       <div className="max-w-4xl border-b border-void-border pb-12 mb-12">
         <div className="text-xs font-mono uppercase tracking-widest text-cyan-axon mb-3">
-          DIRECTORATE MATRIX // 11 TEAMS
+          DIRECTORATE MATRIX // {wings.length} TEAMS
         </div>
         <h1 className="font-serif text-3xl sm:text-5xl font-normal text-ink leading-tight">
           Specialized Engineering Directorates &amp; Spin-Off Wings
         </h1>
         <p className="mt-6 text-base sm:text-lg text-slate-700 dark:text-slate-300 font-sans leading-relaxed">
-          AXON structures its operations across 11 dedicated directorates. Each
-          wing functions with autonomous research roadmaps, industry
-          partnerships, laboratory equipment access at IMAC, and student project
-          supervision.
+          AXON structures its operations across {wings.length} dedicated
+          directorates. Each wing functions with autonomous research roadmaps,
+          industry partnerships, laboratory equipment access at IMAC, and
+          student project supervision.
         </p>
       </div>
 
       <div className="space-y-10">
-        {WINGS.map((wing, index) => (
+        {wings.map((wing, index) => (
           <article
             key={wing.id}
             id={wing.id}
@@ -42,7 +46,7 @@ export default function WingsPage() {
                   {wing.code}
                 </span>
                 <span className="text-ink-muted">
-                  INDEX: {String(index + 1).padStart(2, "0")} / 11
+                  INDEX: {String(index + 1).padStart(2, "0")} / {wings.length}
                 </span>
                 <span className="text-ink-muted">|</span>
                 <span className="text-slate-700 dark:text-slate-300">

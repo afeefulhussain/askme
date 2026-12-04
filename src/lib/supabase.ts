@@ -29,9 +29,9 @@ export function isSupabaseConfigured(): boolean {
  */
 export const DB_PROJECTIONS = {
   USER_WITH_AUTH:
-    "id,name,email,username,password_hash,role,status,designation,category,wing_id,wing_name,supervised_wings,reports_to,portal_responsibilities,university_chapter,roll_number,department,location,axon_member_id,github_username,avatar_url",
+    "id,name,email,username,password_hash,role,status,designation,category,wing_id,wing_name,supervised_wings,reports_to,reports_to_username,portal_responsibilities,feature_permissions,university_chapter,roll_number,department,location,axon_member_id,github_username,avatar_url",
   USER_SAFE:
-    "id,name,email,username,role,status,designation,category,wing_id,wing_name,supervised_wings,reports_to,portal_responsibilities,university_chapter,roll_number,department,location,axon_member_id,github_username,avatar_url",
+    "id,name,email,username,role,status,designation,category,wing_id,wing_name,supervised_wings,reports_to,reports_to_username,portal_responsibilities,feature_permissions,university_chapter,roll_number,department,location,axon_member_id,github_username,avatar_url",
   MEMBER_PROFILE:
     "user_id,headline,bio,skills,experience,education,social_links,resume_url,theme_preference,graduation_year,internship_available,is_public,portfolio_views",
   WING:
@@ -44,14 +44,20 @@ export const DB_PROJECTIONS = {
   BLOG:
     "id,slug,author_id,author,wing_id,title,summary,content_mdx,tags,read_time,published_at,status",
   EVENT:
-    "id,slug,title,category,event_date,event_time,location,is_virtual,wing_id,capacity,attendee_count,submitted_by,poster_image,external_registration_url,schedule,speaker,description,curriculum,registration_url,status",
+    "id,slug,title,category,event_date,event_time,location,is_virtual,wing_id,capacity,attendee_count,submitted_by,poster_image,gallery_urls,external_registration_url,schedule,speaker,description,curriculum,registration_url,status",
   EVENT_RSVP:
     "id,event_slug,event_title,name,email,university,member_id,created_at",
   APPLICATION:
     "id,name,email,roll_number,department,university,role_type,preferred_wing,github_username,linkedin,avatar_url,skills_input,statement,status,assigned_role,generated_member_id,generated_username,submitted_at,reviewed_at",
   ENDORSEMENT:
     "id,recipient_username,director_name,director_role,wing_id,badge_title,note,awarded_at",
-  TASK: "id,wing_id,title,owner_name,owner_role,status,due_date",
+  TASK:
+    "id,wing_id,title,description,owner_name,owner_role,assigned_by,assigned_by_name,assigned_to,assigned_to_name,status,due_date,created_at,updated_at",
+  NOTIFICATION:
+    "id,user_id,username,title,message,link,is_read,notification_type,related_task_id,created_at",
+  ORG_SETTINGS: "id,top_title,role_titles,updated_at",
+  ROLE_HISTORY:
+    "id,user_id,username,member_name,previous_role,new_role,previous_designation,new_designation,previous_wing_id,new_wing_id,previous_reports_to,new_reports_to,changed_by,note,changed_at",
   FINANCE: "id,title,wing_id,category,amount_pkr,status,record_date",
   AUDIT_LOG: "id,actor_name,actor_role,action,target,timestamp",
   INQUIRY: "id,name,organization,email,subject,message,created_at",

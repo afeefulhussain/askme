@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleApiError } from "@/lib/apiResponse";
-import { canUploadCertificateCsv, getServerSession } from "@/lib/auth";
+import { canUploadCertificateCsv } from "@/lib/auth";
 import { enqueueBulkCertificateImportJob } from "@/lib/jobs";
+import { getAuthenticatedContext } from "@/lib/sessionContext";
 import type { VerifiedCertificate } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -40,12 +41,19 @@ const VALID_CERT_TYPES = new Set<VerifiedCertificate["type"]>([
 ]);
 
 export async function GET() {
-  const session = await getServerSession();
-  if (!session || !canUploadCertificateCsv(session.rbacRole, session.wingId)) {
+  const ctx = await getAuthenticatedContext();
+  if (
+    !ctx ||
+    !canUploadCertificateCsv(
+      ctx.member.rbacRole,
+      ctx.member.wingId,
+      ctx.permissions
+    )
+  ) {
     return NextResponse.json(
       {
         error:
-          "Access Denied: Technical Wing leadership or Super Admin required for CSV template.",
+          "Access Denied: Certificate issuance permission is disabled for this account.",
       },
       { status: 403 }
     );
@@ -69,16 +77,24 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getServerSession();
-    if (!session || !canUploadCertificateCsv(session.rbacRole, session.wingId)) {
+    const ctx = await getAuthenticatedContext();
+    if (
+      !ctx ||
+      !canUploadCertificateCsv(
+        ctx.member.rbacRole,
+        ctx.member.wingId,
+        ctx.permissions
+      )
+    ) {
       return NextResponse.json(
         {
           error:
-            "Access Denied: Only the Technical Wing Director/Co-Director or Super Admin may bulk upload CSV certificates.",
+            "Access Denied: Certificate issuance permission is disabled for this account.",
         },
         { status: 403 }
       );
     }
+    const session = ctx.session;
 
     let csvText = "";
     const contentType = req.headers.get("content-type") || "";

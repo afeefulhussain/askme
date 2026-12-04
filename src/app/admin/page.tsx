@@ -4,16 +4,17 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ShieldAlert } from "lucide-react";
 import {
-  canAccessAdmin,
+  canOpenAdminWorkspace,
   canViewFinanceAndAudit,
   formatRbacLabel,
-  getServerSession,
   isSuperAdmin,
 } from "@/lib/auth";
 import {
-  getAllMembersSafe,
+  getAllSessionMembers,
+  getAllWings,
   getFinanceAndAuditData,
   getInquiries,
+  getRoleHistory,
   getWingTasks,
   queryApplications,
   queryBlogs,
@@ -21,8 +22,13 @@ import {
   queryEvents,
   queryProjects,
 } from "@/lib/db";
+import {
+  filterTasksForActor,
+  getAllottedWingsForCore,
+  getAssignableTargetsForActor,
+} from "@/lib/hierarchy";
 import { listBackgroundJobs } from "@/lib/jobs";
-import { WINGS } from "@/data/axonData";
+import { getAuthenticatedContext } from "@/lib/sessionContext";
 import AdminPanelClient from "@/components/AdminPanelClient";
 
 export const dynamic = "force-dynamic";
@@ -34,12 +40,14 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminPage() {
-  const session = await getServerSession();
-  if (!session) {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx) {
     redirect("/login");
   }
 
-  if (!canAccessAdmin(session.rbacRole)) {
+  const { session, permissions, settings } = ctx;
+
+  if (!canOpenAdminWorkspace(session.rbacRole, permissions)) {
     return (
       <div className="max-w-2xl mx-auto px-4 py-20 font-mono text-xs">
         <div className="p-8 rounded-2xl bg-void-card border border-red-500/40 text-center space-y-4">
@@ -53,12 +61,13 @@ export default async function AdminPage() {
           <p className="text-slate-700 dark:text-slate-300 font-sans text-sm leading-relaxed">
             Your current role (
             <strong className="text-ink">
-              {formatRbacLabel(session.rbacRole)}
+              {formatRbacLabel(session.rbacRole, settings)}
             </strong>
             ) does not permit access to{" "}
             <code className="text-cyan-axon">/admin</code>. Only Directors,
-            Co-Directors, Core Team Leads, Core Auditor, Faculty Advisor, or
-            Super Admin may access management consoles.
+            Co-Directors, Core Team Leads, Core Auditor, Faculty Advisor, or{" "}
+            {settings.topTitle} (or accounts granted delegated permissions) may
+            access management consoles.
           </p>
           <div className="pt-2 flex justify-center gap-3">
             <Link
@@ -79,10 +88,10 @@ export default async function AdminPage() {
     );
   }
 
-  const fullOrgScope =
-    isSuperAdmin(session.rbacRole) || session.rbacRole === "ADVISOR";
+  const isSuper = isSuperAdmin(session.rbacRole);
+  const fullOrgScope = isSuper || session.rbacRole === "ADVISOR";
   const isCoreLead = session.rbacRole === "CORE_LEAD";
-  const showFinance = canViewFinanceAndAudit(session.rbacRole);
+  const showFinance = canViewFinanceAndAudit(session.rbacRole, permissions);
 
   const [
     appsRes,
@@ -93,7 +102,9 @@ export default async function AdminPage() {
     certsRes,
     finAudit,
     inquiries,
-    membersList,
+    allMembers,
+    allWings,
+    roleHistory,
     initialJobs,
   ] = await Promise.all([
     queryApplications({ limit: 50 }).catch(() => ({ items: [] })),
@@ -115,38 +126,65 @@ export default async function AdminPage() {
         }))
       : Promise.resolve({ financeRecords: [], auditLogs: [] }),
     fullOrgScope ? getInquiries().catch(() => []) : Promise.resolve([]),
-    getAllMembersSafe().catch(() => []),
+    getAllSessionMembers().catch(() => []),
+    getAllWings(isSuper).catch(() => []),
+    isSuper ? getRoleHistory(80).catch(() => []) : Promise.resolve([]),
     listBackgroundJobs(20).catch(() => []),
   ]);
 
+  const allottedWings = isCoreLead
+    ? getAllottedWingsForCore(ctx.member, allWings)
+    : [];
+  const allottedIds = new Set(allottedWings.map((w) => w.id));
+
   const scopeMatchesWing = (wingId: string) => {
-    if (fullOrgScope) return true;
-    if (isCoreLead) return session.supervisedWings.includes(wingId);
+    if (fullOrgScope || permissions.can_approve_members) return true;
+    if (isCoreLead) return allottedIds.has(wingId);
     return wingId === session.wingId;
   };
 
   const applications = appsRes.items.filter((a) =>
     scopeMatchesWing(a.preferredWing)
   );
-  const projects = projRes.items.filter((p) => scopeMatchesWing(p.wingId));
-  const blogs = blogsRes.items.filter((b) => scopeMatchesWing(b.wingId));
-  const events = fullOrgScope
-    ? eventsRes.items
-    : eventsRes.items.filter(
-        (e) =>
-          scopeMatchesWing(e.wingId) || e.submittedBy === session.name
-      );
-  const tasks = allTasks.filter((t) => scopeMatchesWing(t.wingId));
+  const projects =
+    fullOrgScope || permissions.can_moderate_content
+      ? projRes.items
+      : projRes.items.filter((p) => scopeMatchesWing(p.wingId));
+  const blogs =
+    fullOrgScope || permissions.can_moderate_content
+      ? blogsRes.items
+      : blogsRes.items.filter((b) => scopeMatchesWing(b.wingId));
+  const events =
+    fullOrgScope || permissions.can_manage_events
+      ? eventsRes.items
+      : eventsRes.items.filter(
+          (e) =>
+            scopeMatchesWing(e.wingId) || e.submittedBy === session.name
+        );
+
+  const tasks = filterTasksForActor(ctx.member, allTasks, allMembers, allWings);
+  const assignableTargets = getAssignableTargetsForActor(
+    ctx.member,
+    allMembers,
+    allWings
+  );
+
+  // Scoped member visibility: SUPER_ADMIN sees full roster; Core Lead sees allotted directors only; Director sees own wing roster
+  const scopedMembers = isSuper ? allMembers : assignableTargets;
 
   const visibleWings = fullOrgScope
-    ? WINGS
+    ? allWings
     : isCoreLead
-    ? WINGS.filter((w) => session.supervisedWings.includes(w.id))
-    : WINGS.filter((w) => w.id === session.wingId);
+    ? allottedWings
+    : allWings.filter((w) => w.id === session.wingId);
 
   return (
     <AdminPanelClient
       sessionUser={session}
+      currentMember={ctx.member}
+      userPermissions={permissions}
+      organizationSettings={settings}
+      initialRoleHistory={roleHistory}
       initialApplications={applications}
       initialCertificates={certsRes.items}
       initialProjects={projects}
@@ -157,8 +195,9 @@ export default async function AdminPage() {
       initialAuditLogs={showFinance ? finAudit.auditLogs : []}
       initialInquiries={fullOrgScope ? inquiries : []}
       initialJobs={initialJobs}
-      membersList={membersList}
-      allWings={WINGS}
+      membersList={scopedMembers}
+      assignableTargets={assignableTargets}
+      allWings={allWings}
       scopedWings={visibleWings}
     />
   );

@@ -126,6 +126,7 @@ export const eventCreateSchema = z.object({
   wingId: z.string().trim().min(2),
   capacity: z.number().int().min(10).max(5000).default(150),
   posterImage: z.string().trim().max(500).optional(),
+  galleryUrls: z.array(z.string().trim().max(500)).max(12).optional().default([]),
   externalRegistrationUrl: z.string().trim().max(400).optional(),
   speakerName: z.string().trim().min(2).max(120),
   speakerTitle: z.string().trim().min(2).max(120),
@@ -149,8 +150,28 @@ export const eventModerationSchema = z.object({
     "Scheduled",
     "Registrations Open",
     "Completed",
+    "Cancelled",
+    "Archived",
     "Rejected",
   ]),
+});
+
+export const certificateUpdateSchema = z.object({
+  certCode: z.string().trim().min(1, "Certificate code is required."),
+  recipientName: z.string().trim().min(2).max(120).optional(),
+  eventOrRole: z.string().trim().min(3).max(200).optional(),
+  memberId: z.string().trim().max(40).optional(),
+  issueDate: z.string().trim().max(40).optional(),
+  type: z
+    .enum([
+      "Leadership Appointment",
+      "Workshop Speaker",
+      "Technical Distinction",
+      "Hackathon Winner",
+      "Event Attendance",
+    ])
+    .optional(),
+  status: z.enum(["Active", "Revoked"]).optional(),
 });
 
 export const certificateCreateSchema = z.object({
@@ -250,18 +271,94 @@ export const endorsementSchema = z.object({
 
 export const taskCreateSchema = z.object({
   wingId: z.string().trim().min(1),
-  title: z.string().trim().min(3).max(180),
-  ownerName: z.string().trim().min(2).max(100),
-  ownerRole: z.string().trim().min(2).max(80),
+  title: z.string().trim().min(3, "Task title must be at least 3 characters.").max(180),
+  description: z.string().trim().max(1500).optional().default(""),
+  assignedTo: z.string().trim().min(1, "Assignee username is required.").max(80).optional(),
+  ownerName: z.string().trim().min(2).max(100).optional(),
+  ownerRole: z.string().trim().min(2).max(80).optional(),
   dueDate: z.string().trim().min(4).max(40),
 });
 
 export const taskUpdateSchema = z.object({
   id: z.string().trim().min(1),
-  status: z.enum(["Planned", "In Progress", "Completed"]),
+  status: z
+    .enum(["Assigned", "In Progress", "Pending", "Completed", "Planned"])
+    .optional(),
+  description: z.string().trim().max(1500).optional(),
+  sendReminder: z.boolean().optional(),
+});
+
+export const notificationPatchSchema = z.object({
+  id: z.string().trim().min(1).optional(),
+  markAllRead: z.boolean().optional(),
+});
+
+export const organizationSettingsSchema = z.object({
+  topTitle: z.string().trim().min(2).max(80),
+  roleTitles: z.record(z.string(), z.string().trim().min(2).max(80)),
+});
+
+export const featurePermissionsPatchSchema = z.object({
+  can_assign_tasks: z.boolean().optional(),
+  can_approve_members: z.boolean().optional(),
+  can_issue_certificates: z.boolean().optional(),
+  can_manage_events: z.boolean().optional(),
+  can_moderate_content: z.boolean().optional(),
+  can_view_finance: z.boolean().optional(),
+});
+
+export const memberGovernanceUpdateSchema = z.object({
+  username: z.string().trim().min(1).max(80),
+  rbacRole: z
+    .enum([
+      "PENDING_APPLICANT",
+      "APPROVED_MEMBER",
+      "CO_DIRECTOR",
+      "DIRECTOR",
+      "CORE_LEAD",
+      "CORE_AUDITOR",
+      "ADVISOR",
+      "SUPER_ADMIN",
+    ])
+    .optional(),
+  wingId: z.string().trim().min(1).max(80).optional(),
+  designation: z.string().trim().min(2).max(120).optional(),
+  reportsToUsername: z.string().trim().max(80).optional(),
+  supervisedWings: z.array(z.string().trim().min(1).max(80)).max(25).optional(),
+  featurePermissions: featurePermissionsPatchSchema.optional(),
+  accountStatus: z.enum(["approved", "pending", "removed"]).optional(),
+  note: z.string().trim().max(300).optional(),
+});
+
+export const directorateUpsertSchema = z.object({
+  id: z.string().trim().min(2).max(80).optional(),
+  name: z.string().trim().min(2).max(120),
+  directorate: z.string().trim().min(3).max(160),
+  code: z.string().trim().min(2).max(40),
+  leadUsername: z.string().trim().max(80).optional().default(""),
+  coLeadUsername: z.string().trim().max(80).optional().default(""),
+  reportsToUsername: z.string().trim().max(80).optional().default(""),
+  tagline: z.string().trim().min(4).max(300),
+  mandate: z.string().trim().min(10).max(1200),
+  focus: z.array(z.string().trim().min(1).max(80)).max(15).optional().default([]),
+  tools: z.array(z.string().trim().min(1).max(80)).max(15).optional().default([]),
+  status: z.enum(["Active", "Incubating", "Expanding", "Archived"]).default("Active"),
+  initiativesCount: z.number().int().min(0).max(500).optional().default(0),
 });
 
 export const financeModerationSchema = z.object({
   id: z.string().trim().min(1),
   status: z.enum(["Approved", "Pending Audit", "Settled"]),
+});
+
+export const financeCreateSchema = z.object({
+  title: z.string().trim().min(3).max(180),
+  wingId: z.string().trim().min(1),
+  category: z.enum(["Budget Allocation", "Sponsorship", "Expense"]),
+  amountPkr: z.number().int().min(1).max(100000000),
+  date: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD date format.")
+    .optional(),
 });

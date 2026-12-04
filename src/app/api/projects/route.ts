@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleApiError } from "@/lib/apiResponse";
 import {
-  canAccessAdmin,
   canApproveEventsAndContent,
+  canOpenAdminWorkspace,
   canSubmitProjects,
-  getServerSession,
   isSuperAdmin,
 } from "@/lib/auth";
 import {
@@ -16,13 +15,15 @@ import {
   queryProjects,
 } from "@/lib/db";
 import { fetchGitHubRepoMetadata } from "@/lib/github";
+import { getAuthenticatedContext } from "@/lib/sessionContext";
 import { projectCreateSchema, projectModerationSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    const session = await getServerSession();
+    const ctx = await getAuthenticatedContext();
+    const session = ctx?.session || null;
     const params = req.nextUrl.searchParams;
     const scope = params.get("scope");
     const q = params.get("q") || "";
@@ -40,7 +41,11 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ projects: mine.items });
     }
 
-    if (scope === "all" && session && canAccessAdmin(session.rbacRole)) {
+    if (
+      scope === "all" &&
+      ctx &&
+      canOpenAdminWorkspace(ctx.member.rbacRole, ctx.permissions)
+    ) {
       const all = await queryProjects({
         q,
         includeUnapproved: true,
@@ -48,11 +53,13 @@ export async function GET(req: NextRequest) {
         limit: 50,
       });
       const list =
-        isSuperAdmin(session.rbacRole) || session.rbacRole === "ADVISOR"
+        isSuperAdmin(ctx.member.rbacRole) ||
+        ctx.member.rbacRole === "ADVISOR" ||
+        ctx.permissions.can_moderate_content
           ? all.items
-          : session.rbacRole === "CORE_LEAD"
-          ? all.items.filter((p) => session.supervisedWings.includes(p.wingId))
-          : all.items.filter((p) => p.wingId === session.wingId);
+          : ctx.member.rbacRole === "CORE_LEAD"
+          ? all.items.filter((p) => ctx.member.supervisedWings.includes(p.wingId))
+          : all.items.filter((p) => p.wingId === ctx.member.wingId);
 
       const paged = paginateItems(list, page, limit);
       return NextResponse.json({
@@ -84,8 +91,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getServerSession();
-    if (!session || !canSubmitProjects(session.rbacRole)) {
+    const ctx = await getAuthenticatedContext();
+    if (!ctx || !canSubmitProjects(ctx.member.rbacRole)) {
       return NextResponse.json(
         {
           error:
@@ -94,6 +101,7 @@ export async function POST(req: NextRequest) {
         { status: 403 }
       );
     }
+    const session = ctx.session;
 
     const member = await getMemberByUsername(session.username);
     if (!member) {
@@ -160,12 +168,15 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const session = await getServerSession();
-    if (!session || !canApproveEventsAndContent(session.rbacRole)) {
+    const ctx = await getAuthenticatedContext();
+    if (
+      !ctx ||
+      !canApproveEventsAndContent(ctx.member.rbacRole, ctx.permissions)
+    ) {
       return NextResponse.json(
         {
           error:
-            "Access Denied: Only the Super Admin may approve or reject submitted projects.",
+            "Access Denied: Content moderation permission is required to approve or reject submitted projects.",
         },
         { status: 403 }
       );
@@ -187,8 +198,8 @@ export async function PATCH(req: NextRequest) {
     const updated = await moderateProjectRecord(
       parsed.data.id,
       parsed.data.status,
-      session.name,
-      session.rbacRole
+      ctx.member.name,
+      ctx.member.rbacRole
     );
     if (!updated) {
       return NextResponse.json({ error: "Project not found." }, { status: 404 });
