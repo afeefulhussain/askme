@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { handleApiError } from "@/lib/apiResponse";
 import {
   canAccessDashboard,
+  canOpenInterviewDesk,
   isSuperAdmin,
   normalizeTaskStatus,
 } from "@/lib/auth";
@@ -16,9 +17,15 @@ import {
   updateWingTaskStatus,
 } from "@/lib/db";
 import {
+  sendTaskAssignedEmail,
+  sendTaskReminderEmail,
+  type EmailSendResult,
+} from "@/lib/email";
+import {
   canActorUpdateTask,
   filterTasksForActor,
   getAssignableTargetsForActor,
+  isActiveMember,
 } from "@/lib/hierarchy";
 import { getAuthenticatedContext } from "@/lib/sessionContext";
 import { taskCreateSchema, taskUpdateSchema } from "@/lib/validation";
@@ -110,6 +117,21 @@ export async function POST(req: NextRequest) {
 
     if (
       !assignee &&
+      parsed.data.isOnboardingTask === true &&
+      canOpenInterviewDesk(ctx.member.rbacRole, ctx.permissions)
+    ) {
+      assignee = members.find(
+        (m) =>
+          isActiveMember(m) &&
+          m.rbacRole !== "DIRECTOR" &&
+          m.rbacRole !== "CO_DIRECTOR" &&
+          (m.username.toLowerCase() === requestedHandle ||
+            m.name.toLowerCase() === requestedHandle)
+      );
+    }
+
+    if (
+      !assignee &&
       isSuperAdmin(ctx.member.rbacRole) &&
       requestedHandle === ctx.member.username.toLowerCase()
     ) {
@@ -127,10 +149,13 @@ export async function POST(req: NextRequest) {
     }
 
     const targetWingId = parsed.data.wingId || assignee.wingId || ctx.member.wingId;
+    const readableWingName =
+      wings.find((w) => w.id === targetWingId)?.name || targetWingId;
     const task = await createWingTaskRecord({
       wingId: targetWingId,
       title: parsed.data.title,
       description: parsed.data.description,
+      priority: parsed.data.priority,
       ownerName: assignee.name,
       ownerRole: assignee.designation || assignee.rbacRole,
       assignedBy: ctx.member.username,
@@ -151,6 +176,34 @@ export async function POST(req: NextRequest) {
       relatedTaskId: task.id,
     });
 
+    let emailStatus: EmailSendResult = {
+      sent: false,
+      provider: "unconfigured",
+      error: "Assignee email unavailable",
+    };
+    if (assignee.email) {
+      try {
+        emailStatus = await sendTaskAssignedEmail({
+          email: assignee.email,
+          assigneeName: assignee.name,
+          assignerName: ctx.member.name,
+          taskTitle: task.title,
+          description: task.description,
+          priority: task.priority,
+          dueDate: task.dueDate,
+          wingName: readableWingName,
+        });
+      } catch (emailErr) {
+        console.error("[AXON TASK EMAIL ERROR]", emailErr);
+        emailStatus = {
+          sent: false,
+          provider: "resend",
+          error:
+            emailErr instanceof Error ? emailErr.message : "Email dispatch failed",
+        };
+      }
+    }
+
     await appendAuditLog(
       ctx.member.name,
       ctx.member.rbacRole,
@@ -158,7 +211,7 @@ export async function POST(req: NextRequest) {
       `${task.title} -> @${assignee.username}`
     );
 
-    return NextResponse.json({ task }, { status: 201 });
+    return NextResponse.json({ task, emailStatus }, { status: 201 });
   } catch (err) {
     return handleApiError(err, "Failed to assign task.");
   }
@@ -213,7 +266,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    // Explicit reminder push back to assignee
+    // Explicit reminder push back to assignee (in-app + email)
     if (parsed.data.sendReminder) {
       if (!ctx.permissions.can_assign_tasks && !isSuperAdmin(ctx.member.rbacRole)) {
         return NextResponse.json(
@@ -221,6 +274,11 @@ export async function PATCH(req: NextRequest) {
           { status: 403 }
         );
       }
+      let emailStatus: EmailSendResult = {
+        sent: false,
+        provider: "unconfigured",
+        error: "Assignee email unavailable",
+      };
       if (existing.assignedTo) {
         await createNotificationRecord({
           username: existing.assignedTo,
@@ -230,8 +288,38 @@ export async function PATCH(req: NextRequest) {
           type: "task_overdue",
           relatedTaskId: existing.id,
         });
+        const assignee = members.find(
+          (m) => m.username.toLowerCase() === existing.assignedTo?.toLowerCase()
+        );
+        const wingName =
+          wings.find((w) => w.id === existing.wingId)?.name || existing.wingId;
+        if (assignee?.email) {
+          try {
+            emailStatus = await sendTaskReminderEmail({
+              email: assignee.email,
+              assigneeName: assignee.name,
+              assignerName: ctx.member.name,
+              taskTitle: existing.title,
+              description: existing.description,
+              priority: existing.priority,
+              status: existing.status,
+              dueDate: existing.dueDate,
+              wingName,
+            });
+          } catch (emailErr) {
+            console.error("[AXON TASK REMINDER EMAIL ERROR]", emailErr);
+            emailStatus = {
+              sent: false,
+              provider: "resend",
+              error:
+                emailErr instanceof Error
+                  ? emailErr.message
+                  : "Email dispatch failed",
+            };
+          }
+        }
       }
-      return NextResponse.json({ task: existing, reminded: true });
+      return NextResponse.json({ task: existing, reminded: true, emailStatus });
     }
 
     const nextStatus = parsed.data.status

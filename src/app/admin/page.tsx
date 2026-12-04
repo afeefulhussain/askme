@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { ShieldAlert } from "lucide-react";
 import {
   canOpenAdminWorkspace,
+  canOpenInterviewDesk,
   canViewFinanceAndAudit,
   formatRbacLabel,
   isSuperAdmin,
@@ -92,6 +93,7 @@ export default async function AdminPage() {
   const fullOrgScope = isSuper || session.rbacRole === "ADVISOR";
   const isCoreLead = session.rbacRole === "CORE_LEAD";
   const showFinance = canViewFinanceAndAudit(session.rbacRole, permissions);
+  const canSeeApplications = canOpenInterviewDesk(session.rbacRole, permissions);
 
   const [
     appsRes,
@@ -107,7 +109,9 @@ export default async function AdminPage() {
     roleHistory,
     initialJobs,
   ] = await Promise.all([
-    queryApplications({ limit: 50 }).catch(() => ({ items: [] })),
+    canSeeApplications
+      ? queryApplications({ limit: 50 }).catch(() => ({ items: [] }))
+      : Promise.resolve({ items: [] }),
     queryProjects({ includeUnapproved: true, limit: 50 }).catch(() => ({
       items: [],
     })),
@@ -143,9 +147,7 @@ export default async function AdminPage() {
     return wingId === session.wingId;
   };
 
-  const applications = appsRes.items.filter((a) =>
-    scopeMatchesWing(a.preferredWing)
-  );
+  const applications = canSeeApplications ? appsRes.items : [];
   const projects =
     fullOrgScope || permissions.can_moderate_content
       ? projRes.items

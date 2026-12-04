@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleApiError, rateLimitedResponse } from "@/lib/apiResponse";
 import {
-  canAccessAdmin,
-  canApproveApplications,
-  canOpenAdminWorkspace,
+  canOpenInterviewDesk,
   isSuperAdmin,
 } from "@/lib/auth";
 import {
   createApplication,
+  getAllWings,
   queryApplications,
   reviewApplication,
 } from "@/lib/db";
@@ -15,8 +14,8 @@ import { getAuthenticatedContext } from "@/lib/sessionContext";
 import {
   sendApplicationReceivedEmail,
   sendOnboardingWelcomeEmail,
+  type EmailSendResult,
 } from "@/lib/email";
-import { enqueueEmailDispatchJob } from "@/lib/jobs";
 import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 import type { PortalRole } from "@/lib/types";
 import { applicationReviewSchema, applicationSchema } from "@/lib/validation";
@@ -28,11 +27,13 @@ export async function GET(req: NextRequest) {
     const ctx = await getAuthenticatedContext();
     if (
       !ctx ||
-      (!canAccessAdmin(ctx.member.rbacRole) &&
-        !canOpenAdminWorkspace(ctx.member.rbacRole, ctx.permissions))
+      !canOpenInterviewDesk(ctx.member.rbacRole, ctx.permissions)
     ) {
       return NextResponse.json(
-        { error: "Unauthorized: Leadership access required." },
+        {
+          error:
+            "Unauthorized: Applications desk is restricted to SUPER_ADMIN, CORE_LEAD, or approved leads.",
+        },
         { status: 403 }
       );
     }
@@ -47,22 +48,10 @@ export async function GET(req: NextRequest) {
     let wingsFilter: string[] | undefined;
     if (
       !isSuperAdmin(session.rbacRole) &&
-      session.rbacRole !== "ADVISOR" &&
+      session.rbacRole !== "CORE_LEAD" &&
       !ctx.permissions.can_approve_members
     ) {
-      wingsFilter =
-        session.rbacRole === "CORE_LEAD"
-          ? session.supervisedWings
-          : [session.wingId];
-      if (wingsFilter.length === 0) {
-        return NextResponse.json({
-          applications: [],
-          total: 0,
-          page: 1,
-          limit,
-          totalPages: 1,
-        });
-      }
+      wingsFilter = [session.wingId];
     }
 
     const paged = await queryApplications({
@@ -124,20 +113,42 @@ export async function POST(req: NextRequest) {
       statement: d.statement,
     });
 
-    await enqueueEmailDispatchJob(
-      `Application confirmation -> ${app.email} (${app.applicationCode || app.id})`,
-      () =>
-        sendApplicationReceivedEmail({
-          email: app.email,
-          name: app.name,
-          applicationId: app.id,
-          applicationCode: app.applicationCode,
-          wingName: app.preferredWing,
-          roleType: app.roleType,
-        })
-    );
+    const wings = await getAllWings(true).catch(() => []);
+    const readableWingName =
+      wings.find((w) => w.id === app.preferredWing)?.name || app.preferredWing;
 
-    return NextResponse.json({ application: app }, { status: 201 });
+    let emailStatus: EmailSendResult = {
+      sent: false,
+      provider: "unconfigured",
+      error: "Not attempted",
+    };
+    try {
+      emailStatus = await sendApplicationReceivedEmail({
+        email: app.email,
+        name: app.name,
+        applicationId: app.id,
+        applicationCode: app.applicationCode,
+        wingName: readableWingName,
+        roleType: app.roleType,
+      });
+      if (!emailStatus.sent) {
+        console.warn(
+          "[AXON APPLICATION EMAIL NOT SENT]",
+          app.email,
+          emailStatus.error || emailStatus.provider
+        );
+      }
+    } catch (emailErr) {
+      console.error("[AXON APPLICATION EMAIL ERROR]", emailErr);
+      emailStatus = {
+        sent: false,
+        provider: "resend",
+        error:
+          emailErr instanceof Error ? emailErr.message : "Email dispatch failed",
+      };
+    }
+
+    return NextResponse.json({ application: app, emailStatus }, { status: 201 });
   } catch (err) {
     return handleApiError(err, "Failed to submit membership application.");
   }
@@ -148,12 +159,12 @@ export async function PATCH(req: NextRequest) {
     const ctx = await getAuthenticatedContext();
     if (
       !ctx ||
-      !canApproveApplications(ctx.member.rbacRole, ctx.permissions)
+      !canOpenInterviewDesk(ctx.member.rbacRole, ctx.permissions)
     ) {
       return NextResponse.json(
         {
           error:
-            "Access Denied: Membership approval permission is disabled for this account.",
+            "Access Denied: Applications approval is restricted to SUPER_ADMIN, CORE_LEAD, or approved leads.",
         },
         { status: 403 }
       );
@@ -195,27 +206,37 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
+    let emailStatus: EmailSendResult | undefined;
     if (
       updated.status === "Approved" &&
       updated.generatedMemberId &&
       updated.generatedUsername
     ) {
-      const issuedPassword = updated.issuedInitialPassword;
-      await enqueueEmailDispatchJob(
-        `Welcome email -> ${updated.email} (${updated.generatedMemberId})`,
-        () =>
-          sendOnboardingWelcomeEmail({
-            email: updated.email,
-            name: updated.name,
-            memberId: updated.generatedMemberId!,
-            wingName: updated.preferredWing,
-            username: updated.generatedUsername!,
-            initialPassword: issuedPassword,
-          })
-      );
+      const wings = await getAllWings(true).catch(() => []);
+      const readableWingName =
+        wings.find((w) => w.id === updated.preferredWing)?.name ||
+        updated.preferredWing;
+      try {
+        emailStatus = await sendOnboardingWelcomeEmail({
+          email: updated.email,
+          name: updated.name,
+          memberId: updated.generatedMemberId,
+          wingName: readableWingName,
+          username: updated.generatedUsername,
+          initialPassword: updated.issuedInitialPassword,
+        });
+      } catch (emailErr) {
+        console.error("[AXON WELCOME EMAIL ERROR]", emailErr);
+        emailStatus = {
+          sent: false,
+          provider: "resend",
+          error:
+            emailErr instanceof Error ? emailErr.message : "Email dispatch failed",
+        };
+      }
     }
 
-    return NextResponse.json({ application: updated });
+    return NextResponse.json({ application: updated, emailStatus });
   } catch (err) {
     return handleApiError(err, "Failed to review application.");
   }

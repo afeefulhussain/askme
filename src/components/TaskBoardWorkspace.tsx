@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type {
   SafeSessionMember,
+  TaskPriority,
   TaskStatus,
   Wing,
   WingTask,
@@ -89,6 +90,7 @@ export default function TaskBoardWorkspace({
   );
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [priority, setPriority] = useState<TaskPriority>("Medium");
   const [assignedTo, setAssignedTo] = useState(
     preselectedAssignee || assignableTargets[0]?.username || ""
   );
@@ -150,11 +152,16 @@ export default function TaskBoardWorkspace({
           wingId: targetMember.wingId || currentUser.wingId,
           title: title.trim(),
           description: description.trim(),
+          priority,
           assignedTo,
           dueDate,
         }),
       });
-      const data = (await res.json()) as { task?: WingTask; error?: string };
+      const data = (await res.json()) as {
+        task?: WingTask;
+        emailStatus?: { sent?: boolean; provider?: string; error?: string };
+        error?: string;
+      };
       if (!res.ok || !data.task) {
         setStatusError(data.error || "Failed to assign task.");
         return;
@@ -162,9 +169,13 @@ export default function TaskBoardWorkspace({
       syncTasks([data.task, ...tasks]);
       setTitle("");
       setDescription("");
+      setPriority("Medium");
       setShowCreateForm(false);
+      const emailMsg = data.emailStatus?.sent
+        ? " and sent email notification"
+        : ` (email ${data.emailStatus?.provider === "unconfigured" ? "skipped: RESEND_API_KEY unset" : data.emailStatus?.error || "not delivered"})`;
       setStatusSuccess(
-        `Assigned "${data.task.title}" to ${data.task.assignedToName || data.task.ownerName} and dispatched in-app alert.`
+        `Assigned "${data.task.title}" to ${data.task.assignedToName || data.task.ownerName} (in-app alert${emailMsg}).`
       );
       onNotifyTriggered?.();
     } catch {
@@ -209,20 +220,26 @@ export default function TaskBoardWorkspace({
     setStatusError(null);
     setStatusSuccess(null);
     try {
-      const res = await fetch("/api/tasks", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: task.id, sendReminder: true }),
+      const res = await fetch(`/api/tasks/${encodeURIComponent(task.id)}/remind`, {
+        method: "POST",
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as {
+        error?: string;
+        emailStatus?: { sent?: boolean; provider?: string; error?: string };
+      };
       if (!res.ok) {
         setStatusError(data.error || "Failed to send reminder.");
         return;
       }
+      const emailMsg = data.emailStatus?.sent
+        ? " + reminder email sent"
+        : ` (email ${data.emailStatus?.provider === "unconfigured" ? "skipped: RESEND_API_KEY unset" : data.emailStatus?.error || "not delivered"})`;
       setStatusSuccess(
-        `Sent in-app reminder to ${task.assignedToName || task.ownerName} for "${task.title}".`
+        `Sent in-app reminder${emailMsg} to ${task.assignedToName || task.ownerName} for "${task.title}".`
       );
       onNotifyTriggered?.();
+    } catch {
+      setStatusError("Network error while sending reminder.");
     } finally {
       setBusyTaskId(null);
     }
@@ -325,6 +342,21 @@ export default function TaskBoardWorkspace({
             </div>
             <div>
               <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
+                Priority
+              </label>
+              <select
+                value={priority}
+                onChange={(e) => setPriority(e.target.value as TaskPriority)}
+                className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
+              >
+                <option value="Low">Low</option>
+                <option value="Medium">Medium</option>
+                <option value="High">High</option>
+                <option value="Urgent">Urgent</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
                 Assign To *
               </label>
               <select
@@ -340,7 +372,7 @@ export default function TaskBoardWorkspace({
                 ))}
               </select>
             </div>
-            <div className="md:col-span-2">
+            <div>
               <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
                 Task Brief / Acceptance Criteria
               </label>
@@ -426,16 +458,31 @@ export default function TaskBoardWorkspace({
                           <span className="px-1.5 py-0.5 rounded bg-void-subtle border border-void-border text-cyan-axon uppercase">
                             {wingNameMap.get(task.wingId) || task.wingId}
                           </span>
-                          {isOverdue && (
-                            <span className="px-1.5 py-0.5 rounded bg-red-500/20 text-red-500 font-bold uppercase">
-                              OVERDUE
+                          <div className="flex items-center gap-1">
+                            <span
+                              className={`px-1.5 py-0.5 rounded font-bold uppercase ${
+                                task.priority === "Urgent"
+                                  ? "bg-red-500/20 text-red-500"
+                                  : task.priority === "High"
+                                  ? "bg-amber-500/20 text-amber-600 dark:text-amber-400"
+                                  : task.priority === "Low"
+                                  ? "bg-slate-500/15 text-slate-500"
+                                  : "bg-cyan-axon/15 text-cyan-axon"
+                              }`}
+                            >
+                              {task.priority || "Medium"}
                             </span>
-                          )}
-                          {isDueToday && (
-                            <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500 font-bold uppercase">
-                              DUE TODAY
-                            </span>
-                          )}
+                            {isOverdue && (
+                              <span className="px-1.5 py-0.5 rounded bg-red-500/20 text-red-500 font-bold uppercase">
+                                OVERDUE
+                              </span>
+                            )}
+                            {isDueToday && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500 font-bold uppercase">
+                                DUE TODAY
+                              </span>
+                            )}
+                          </div>
                         </div>
 
                         <div className="font-sans font-bold text-sm text-ink leading-snug">

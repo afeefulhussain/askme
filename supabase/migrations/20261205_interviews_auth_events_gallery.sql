@@ -35,4 +35,8 @@ BEGIN
   END IF;
 END $$;
 
+-- 3. Tasks: Priority metadata for Trello cards & assignment/reminder emails
+ALTER TABLE public.tasks
+  ADD COLUMN IF NOT EXISTS priority TEXT NOT NULL DEFAULT 'Medium';
+
 NOTIFY pgrst, 'reload schema';

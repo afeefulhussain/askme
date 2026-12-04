@@ -43,8 +43,8 @@ export const AXON_ORG_METADATA = {
     "IMAC Complex, University of Engineering & Technology, G.T. Road, Lahore, Pakistan",
   socials: {
     github: "https://github.com/afeefulhussain/askme",
-    linkedin: "https://linkedin.com/company/axon-org",
-    instagram: "https://instagram.com/axon.org",
+    linkedin: "https://www.linkedin.com/company/axon-org/",
+    instagram: "https://www.instagram.com/axonsocietyuet?dmpr=emhzcTZyNXZhYmFw",
   },
   metrics: {
     activeMembers: "480+",

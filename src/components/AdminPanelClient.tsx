@@ -30,6 +30,7 @@ import {
   X,
 } from "lucide-react";
 import AdminGovernancePanel from "@/components/AdminGovernancePanel";
+import InterviewDeskWorkspace from "@/components/InterviewDeskWorkspace";
 import LogoutButton from "@/components/LogoutButton";
 import TaskBoardWorkspace from "@/components/TaskBoardWorkspace";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -58,6 +59,7 @@ import {
   canApproveEventsAndContent,
   canCreateEventProposal,
   canEndorseMembers,
+  canOpenInterviewDesk,
   canResetPasswords,
   canUploadCertificateCsv,
   canViewFinanceAndAudit,
@@ -128,10 +130,13 @@ export default function AdminPanelClient({
   const [allWingsState, setAllWingsState] = useState<Wing[]>(initialAllWings);
 
   const isSuper = isSuperAdmin(sessionUser.rbacRole);
-  const canApproveApps = canApproveApplications(
+  const canOpenAppsAndInterviews = canOpenInterviewDesk(
     sessionUser.rbacRole,
     userPermissions
   );
+  const canApproveApps =
+    canOpenAppsAndInterviews ||
+    canApproveApplications(sessionUser.rbacRole, userPermissions);
   const canManagePasswords = canResetPasswords(sessionUser.rbacRole);
   const canApproveAll = canApproveEventsAndContent(
     sessionUser.rbacRole,
@@ -157,7 +162,7 @@ export default function AdminPanelClient({
   const defaultTab: AdminTab =
     sessionUser.rbacRole === "CORE_AUDITOR"
       ? "finance"
-      : canApproveApps || canAccessAdmin(sessionUser.rbacRole)
+      : canOpenAppsAndInterviews
       ? "applications"
       : canUploadCsv
       ? "certificates"
@@ -165,6 +170,8 @@ export default function AdminPanelClient({
       ? "events"
       : canApproveAll
       ? "moderation"
+      : canAssignTasks || initialTasks.length > 0
+      ? "tasks"
       : "wings";
   const [activeTab, setActiveTab] = useState<AdminTab>(defaultTab);
 
@@ -306,6 +313,7 @@ export default function AdminPanelClient({
   }, [appSearch]);
 
   useEffect(() => {
+    if (!canOpenAppsAndInterviews) return;
     if (!appMountRef.current) {
       appMountRef.current = true;
       return;
@@ -336,7 +344,7 @@ export default function AdminPanelClient({
       )
       .catch(() => {});
     return () => controller.abort();
-  }, [debouncedAppSearch, appPage]);
+  }, [debouncedAppSearch, appPage, canOpenAppsAndInterviews]);
 
   // 300ms Debounce for Certificates Table
   useEffect(() => {
@@ -410,13 +418,17 @@ export default function AdminPanelClient({
       if (res.ok) {
         const data = (await res.json()) as {
           application: MembershipApplication;
+          emailStatus?: { sent?: boolean; provider?: string; error?: string };
         };
         setApplications(
           applications.map((a) => (a.id === id ? data.application : a))
         );
         if (decision === "Approved" && data.application.generatedMemberId) {
+          const emailNote = data.emailStatus?.sent
+            ? `Welcome email ("Now You Are a Member") sent to ${data.application.email}.`
+            : `Welcome email status: ${data.emailStatus?.error || data.emailStatus?.provider || "queued"}.`;
           setOnboardingNotice(
-            `Approved ${data.application.name}: Assigned Member ID ${data.application.generatedMemberId}, editorial portfolio /portfolio/${data.application.generatedUsername}, and queued welcome email.`
+            `Approved ${data.application.name}: Assigned Member ID ${data.application.generatedMemberId}, editorial portfolio /portfolio/${data.application.generatedUsername}. ${emailNote}`
           );
           void refreshJobs();
         }
@@ -934,12 +946,11 @@ export default function AdminPanelClient({
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    ...(sessionUser.rbacRole !== "CORE_AUDITOR" &&
-    (canApproveApps || canAccessAdmin(sessionUser.rbacRole))
+    ...(canOpenAppsAndInterviews
       ? [
           {
             id: "applications" as const,
-            label: `Applications (${applications.filter((a) => a.status === "Pending").length})`,
+            label: `Applications & Interviews (${applications.filter((a) => a.status === "Pending").length})`,
             icon: UserCheck,
           },
         ]
@@ -1090,18 +1101,25 @@ export default function AdminPanelClient({
         })}
       </div>
 
-      {/* Tab: Applications */}
-      {activeTab === "applications" && (
-        <div className="space-y-6">
-          {!canApproveApps && (
-            <div className="p-4 rounded-lg bg-void-subtle border border-void-border text-slate-700 dark:text-slate-300 flex items-center gap-2 text-xs">
-              <AlertCircle className="w-4 h-4 text-cyan-axon shrink-0" />
-              <span>
-                All new member applications route exclusively to the AXON President (
-                <strong className="text-ink">SUPER_ADMIN</strong>) for final approval and wing/role appointment.
-              </span>
+      {/* Tab: Applications & Unified Interview Desk */}
+      {activeTab === "applications" && canOpenAppsAndInterviews && (
+        <div className="space-y-8">
+          <InterviewDeskWorkspace
+            currentUser={currentMember}
+            initialApplications={applications}
+            wings={allWings}
+            onApplicationUpdated={(updated) =>
+              setApplications((prev) =>
+                prev.map((a) => (a.id === updated.id ? updated : a))
+              )
+            }
+            onTaskCreated={(newTask) => setTasks((prev) => [newTask, ...prev])}
+          />
+
+          <div className="pt-4 border-t border-void-border space-y-4">
+            <div className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+              Quick Ledger Table // Induction Applications
             </div>
-          )}
 
           {onboardingNotice && (
             <div className="p-4 rounded-lg bg-circuit-green/10 border border-circuit-green/40 text-circuit-green flex items-center gap-2">
@@ -1290,6 +1308,7 @@ export default function AdminPanelClient({
               </button>
             </div>
           )}
+          </div>
         </div>
       )}
 

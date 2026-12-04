@@ -40,12 +40,14 @@ export interface Wing {
 }
 
 export type TaskStatus = "Assigned" | "In Progress" | "Pending" | "Completed";
+export type TaskPriority = "Low" | "Medium" | "High" | "Urgent";
 
 export interface WingTask {
   id: string;
   wingId: string;
   title: string;
   description?: string;
+  priority?: TaskPriority;
   ownerName: string;
   ownerRole: string;
   assignedBy?: string;

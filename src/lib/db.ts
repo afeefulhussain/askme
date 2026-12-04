@@ -21,6 +21,7 @@ import type {
   RoleHistoryEntry,
   SafeSessionMember,
   SessionUser,
+  TaskPriority,
   UserFeaturePermissionOverrides,
   VerifiedCertificate,
   Wing,
@@ -2423,12 +2424,18 @@ export async function getEndorsements(username?: string): Promise<Endorsement[]>
   }));
 }
 
+function normalizeTaskPriority(p?: unknown): TaskPriority {
+  if (p === "Low" || p === "High" || p === "Urgent") return p;
+  return "Medium";
+}
+
 function mapTaskRow(t: Record<string, unknown>): WingTask {
   return {
     id: String(t.id),
     wingId: String(t.wing_id),
     title: String(t.title),
     description: t.description ? String(t.description) : "",
+    priority: normalizeTaskPriority(t.priority),
     ownerName: String(t.owner_name || t.assigned_to_name || ""),
     ownerRole: String(t.owner_role || "Member"),
     assignedBy: t.assigned_by ? String(t.assigned_by) : undefined,
@@ -2450,6 +2457,7 @@ export async function createWingTaskRecord(input: {
   wingId: string;
   title: string;
   description?: string;
+  priority?: TaskPriority;
   ownerName: string;
   ownerRole: string;
   assignedBy?: string;
@@ -2460,26 +2468,44 @@ export async function createWingTaskRecord(input: {
 }): Promise<WingTask> {
   const sb = requireAdminClient();
   const nowIso = new Date().toISOString();
-  const { data, error } = await sb
+  const requestedPriority = normalizeTaskPriority(input.priority);
+  const baseInsert = {
+    id: `task-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    wing_id: input.wingId,
+    title: input.title,
+    description: input.description || "",
+    owner_name: input.assignedToName || input.ownerName,
+    owner_role: input.ownerRole,
+    assigned_by: (input.assignedBy || "").toLowerCase(),
+    assigned_by_name: input.assignedByName || "",
+    assigned_to: (input.assignedTo || "").toLowerCase(),
+    assigned_to_name: input.assignedToName || input.ownerName,
+    status: "Assigned",
+    due_date: input.dueDate,
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+
+  let { data, error } = await sb
     .from("tasks")
-    .insert({
-      id: `task-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      wing_id: input.wingId,
-      title: input.title,
-      description: input.description || "",
-      owner_name: input.assignedToName || input.ownerName,
-      owner_role: input.ownerRole,
-      assigned_by: (input.assignedBy || "").toLowerCase(),
-      assigned_by_name: input.assignedByName || "",
-      assigned_to: (input.assignedTo || "").toLowerCase(),
-      assigned_to_name: input.assignedToName || input.ownerName,
-      status: "Assigned",
-      due_date: input.dueDate,
-      created_at: nowIso,
-      updated_at: nowIso,
-    })
-    .select(DB_PROJECTIONS.TASK)
+    .insert({ ...baseInsert, priority: requestedPriority })
+    .select(`${DB_PROJECTIONS.TASK},priority`)
     .single();
+
+  if (error && /priority/i.test(error.message || "")) {
+    const fallbackRes = await sb
+      .from("tasks")
+      .insert(baseInsert)
+      .select(DB_PROJECTIONS.TASK)
+      .single();
+    data = fallbackRes.data
+      ? ({
+          ...(fallbackRes.data as unknown as Record<string, unknown>),
+          priority: requestedPriority,
+        } as unknown as typeof data)
+      : null;
+    error = fallbackRes.error;
+  }
 
   if (error || !data) {
     throw new Error(error?.message || "Failed to create task.");
@@ -2500,12 +2526,27 @@ export async function updateWingTaskStatus(
   if (status) patch.status = normalizeTaskStatus(status);
   if (description !== undefined) patch.description = description;
 
-  const { data } = await sb
+  let { data, error } = await sb
     .from("tasks")
     .update(patch)
     .eq("id", id)
-    .select(DB_PROJECTIONS.TASK)
+    .select(`${DB_PROJECTIONS.TASK},priority`)
     .maybeSingle();
+
+  if (error && /priority/i.test(error.message || "")) {
+    const fallbackRes = await sb
+      .from("tasks")
+      .update(patch)
+      .eq("id", id)
+      .select(DB_PROJECTIONS.TASK)
+      .maybeSingle();
+    data = fallbackRes.data
+      ? ({
+          ...(fallbackRes.data as unknown as Record<string, unknown>),
+          priority: "Medium",
+        } as unknown as typeof data)
+      : null;
+  }
 
   if (!data) return null;
   return mapTaskRow(data as unknown as Record<string, unknown>);
@@ -2515,10 +2556,21 @@ export async function getWingTasks(): Promise<WingTask[]> {
   const sb = getSupabaseAdmin();
   if (!sb) return INITIAL_WING_TASKS;
   await ensureDatabaseSeeded();
-  const { data } = await sb
+  let { data, error } = await sb
     .from("tasks")
-    .select(DB_PROJECTIONS.TASK)
+    .select(`${DB_PROJECTIONS.TASK},priority`)
     .order("created_at", { ascending: false });
+
+  if (error && /priority/i.test(error.message || "")) {
+    const fallbackRes = await sb
+      .from("tasks")
+      .select(DB_PROJECTIONS.TASK)
+      .order("created_at", { ascending: false });
+    data = (fallbackRes.data || []).map((row) => ({
+      ...(row as unknown as Record<string, unknown>),
+      priority: "Medium",
+    })) as unknown as typeof data;
+  }
 
   return (data || []).map((t) =>
     mapTaskRow(t as unknown as Record<string, unknown>)

@@ -83,7 +83,7 @@ export default async function WingsPage() {
                 </p>
               </div>
 
-              <div className="p-4 rounded bg-void-subtle border border-void-border font-mono text-xs shrink-0 w-full lg:w-72 space-y-3">
+              <div className="p-4 rounded-xl bg-void-subtle border border-void-border font-mono text-xs shrink-0 w-full lg:w-72 space-y-3">
                 <div className="text-[10px] text-ink-muted uppercase border-b border-void-border pb-1.5">
                   WING LEADERSHIP
                 </div>

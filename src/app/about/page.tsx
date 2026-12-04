@@ -69,8 +69,8 @@ export default async function AboutPage() {
       </div>
 
       {/* Core Mission & Multi-University Expansion */}
-      <section className="py-16 border-b border-void-border grid grid-cols-1 md:grid-cols-2 gap-12">
-        <div className="bg-void-card border border-void-border p-8 rounded-lg">
+      <section className="py-16 border-b border-void-border grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12">
+        <div className="bg-void-card border border-void-border hover:border-cyan-axon/40 transition-colors p-8 rounded-xl">
           <div className="w-10 h-10 rounded bg-cyan-axon/10 border border-cyan-axon/40 flex items-center justify-center text-cyan-axon mb-5">
             <Compass className="w-5 h-5" />
           </div>
@@ -86,7 +86,7 @@ export default async function AboutPage() {
           </p>
         </div>
 
-        <div className="bg-void-card border border-void-border p-8 rounded-lg">
+        <div className="bg-void-card border border-void-border hover:border-circuit-green/40 transition-colors p-8 rounded-xl">
           <div className="w-10 h-10 rounded bg-circuit-green/10 border border-circuit-green/40 flex items-center justify-center text-circuit-green mb-5">
             <GitBranch className="w-5 h-5" />
           </div>
@@ -153,7 +153,7 @@ export default async function AboutPage() {
           )}
 
           {/* Core Executive Council */}
-          <div className="p-6 bg-void-card border border-cyan-axon/40 rounded-lg">
+          <div className="p-6 bg-void-card border border-cyan-axon/40 rounded-xl">
             <div className="text-cyan-axon uppercase tracking-wider text-[11px] font-bold mb-3">
               CORE EXECUTIVE COUNCIL ({coreCouncil.length} OFFICERS)
             </div>
@@ -181,7 +181,7 @@ export default async function AboutPage() {
           </div>
 
           {/* Active Specialized Wings */}
-          <div className="p-6 bg-void-card border border-void-border rounded-lg">
+          <div className="p-6 bg-void-card border border-void-border rounded-xl">
             <div className="text-slate-700 dark:text-slate-300 uppercase tracking-wider text-[11px] font-bold mb-4">
               DIRECTORATE WINGS ({wings.length} ACTIVE UNITS)
             </div>
@@ -253,7 +253,7 @@ export default async function AboutPage() {
 
       {/* Anchor Facilities at IMAC UET Lahore */}
       <section className="py-16">
-        <div className="bg-void-card border border-void-border p-8 rounded-lg">
+        <div className="bg-void-card border border-void-border hover:border-circuit-green/40 transition-colors p-8 rounded-xl">
           <div className="flex items-center gap-2 text-xs font-mono text-ink-muted mb-2">
             <Building2 className="w-4 h-4 text-cyan-axon" />
             <span>PRIMARY CAMPUS HEADQUARTERS</span>

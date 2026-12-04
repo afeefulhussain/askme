@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Calendar,
   CheckCircle2,
   CheckSquare,
+  ClipboardPlus,
   Download,
   ExternalLink,
   Mail,
@@ -12,6 +13,7 @@ import {
   RefreshCw,
   Save,
   Search,
+  Send,
   Square,
   UserCheck,
   UserX,
@@ -20,13 +22,17 @@ import type {
   MembershipApplication,
   PortalRole,
   SafeSessionMember,
+  TaskPriority,
   Wing,
+  WingTask,
 } from "@/lib/types";
 
 interface InterviewDeskWorkspaceProps {
   currentUser: SafeSessionMember;
   initialApplications: MembershipApplication[];
   wings: Wing[];
+  onApplicationUpdated?: (nextApp: MembershipApplication) => void;
+  onTaskCreated?: (newTask: WingTask) => void;
 }
 
 function escapeCsvCell(value: string | undefined): string {
@@ -50,9 +56,15 @@ export default function InterviewDeskWorkspace({
   currentUser,
   initialApplications,
   wings,
+  onApplicationUpdated,
+  onTaskCreated,
 }: InterviewDeskWorkspaceProps) {
   const [applications, setApplications] =
     useState<MembershipApplication[]>(initialApplications);
+  useEffect(() => {
+    setApplications(initialApplications);
+  }, [initialApplications]);
+
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [wingFilter, setWingFilter] = useState<string>("all");
@@ -62,6 +74,20 @@ export default function InterviewDeskWorkspace({
   const [selectedForBulk, setSelectedForBulk] = useState<Record<string, boolean>>(
     {}
   );
+
+  // Quick Initial Onboarding Task state
+  const [showOnboardingTaskForm, setShowOnboardingTaskForm] = useState(false);
+  const [taskTitle, setTaskTitle] = useState(
+    "Complete AXON Onboarding & First Wing Deliverable"
+  );
+  const [taskDesc, setTaskDesc] = useState(
+    "Set up your AXON workspace, complete orientation checklist, and report to your Directorate Lead."
+  );
+  const [taskPriority, setTaskPriority] = useState<TaskPriority>("High");
+  const [taskDueDate, setTaskDueDate] = useState(
+    new Date(Date.now() + 5 * 86400000).toISOString().split("T")[0]
+  );
+  const [assigningTask, setAssigningTask] = useState(false);
 
   // Live editor state for selected candidate
   const activeCandidate = useMemo(
@@ -114,6 +140,7 @@ export default function InterviewDeskWorkspace({
     setVenue(app.interviewVenue || "");
     setInterviewer(app.interviewerName || currentUser.name);
     setNotes(app.interviewNotes || "");
+    setShowOnboardingTaskForm(false);
     setStatusNotice(null);
   };
 
@@ -236,6 +263,7 @@ export default function InterviewDeskWorkspace({
       setApplications((prev) =>
         prev.map((a) => (a.id === data.application!.id ? data.application! : a))
       );
+      onApplicationUpdated?.(data.application);
       if (!silent) {
         setStatusNotice({
           type: "ok",
@@ -278,6 +306,7 @@ export default function InterviewDeskWorkspace({
       });
       const data = (await res.json()) as {
         application?: MembershipApplication;
+        welcomeEmailStatus?: { sent?: boolean; provider?: string; error?: string };
         error?: string;
       };
       if (!res.ok || !data.application) {
@@ -291,13 +320,24 @@ export default function InterviewDeskWorkspace({
       setApplications((prev) =>
         prev.map((a) => (a.id === data.application!.id ? data.application! : a))
       );
-      setStatusNotice({
-        type: "ok",
-        text:
-          decision === "Approved"
-            ? `Candidate inducted into ${wingNameMap.get(draftWing) || draftWing} (${data.application.generatedMemberId || "Active"}).`
-            : `Application ${data.application.applicationCode || data.application.id} marked Rejected.`,
-      });
+      onApplicationUpdated?.(data.application);
+
+      if (decision === "Approved") {
+        setShowOnboardingTaskForm(true);
+        const emailSuffix = data.welcomeEmailStatus?.sent
+          ? ` Welcome email ("Welcome to AXON — Now You Are a Member") sent to ${data.application.email}.`
+          : ` Welcome email status: ${data.welcomeEmailStatus?.error || data.welcomeEmailStatus?.provider || "queued"}.`;
+        setStatusNotice({
+          type: "ok",
+          text: `Candidate inducted into ${wingNameMap.get(draftWing) || draftWing} (${data.application.generatedMemberId || "Active"}).${emailSuffix}`,
+        });
+      } else {
+        setShowOnboardingTaskForm(false);
+        setStatusNotice({
+          type: "ok",
+          text: `Application ${data.application.applicationCode || data.application.id} marked Rejected.`,
+        });
+      }
     } catch {
       setStatusNotice({
         type: "err",
@@ -305,6 +345,57 @@ export default function InterviewDeskWorkspace({
       });
     } finally {
       setBusyAction(null);
+    }
+  };
+
+  const handleAssignInitialTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCandidate?.generatedUsername || !taskTitle.trim()) return;
+    setAssigningTask(true);
+    setStatusNotice(null);
+    try {
+      const res = await fetch("/api/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          wingId: draftWing || activeCandidate.preferredWing,
+          title: taskTitle.trim(),
+          description: taskDesc.trim(),
+          priority: taskPriority,
+          assignedTo: activeCandidate.generatedUsername,
+          dueDate: taskDueDate,
+          isOnboardingTask: true,
+        }),
+      });
+      const data = (await res.json()) as {
+        task?: WingTask;
+        emailStatus?: { sent?: boolean; provider?: string; error?: string };
+        error?: string;
+      };
+      if (!res.ok || !data.task) {
+        setStatusNotice({
+          type: "err",
+          text: data.error || "Failed to assign onboarding task.",
+        });
+        return;
+      }
+
+      onTaskCreated?.(data.task);
+      setShowOnboardingTaskForm(false);
+      const emailDetail = data.emailStatus?.sent
+        ? ` & emailed ${activeCandidate.email}`
+        : ` (email: ${data.emailStatus?.error || data.emailStatus?.provider || "unconfigured"})`;
+      setStatusNotice({
+        type: "ok",
+        text: `Assigned initial task "${data.task.title}" to @${activeCandidate.generatedUsername}${emailDetail}.`,
+      });
+    } catch {
+      setStatusNotice({
+        type: "err",
+        text: "Network error assigning initial task.",
+      });
+    } finally {
+      setAssigningTask(false);
     }
   };
 
@@ -1061,6 +1152,93 @@ export default function InterviewDeskWorkspace({
                     </button>
                   </div>
                 </div>
+
+                {activeCandidate.status === "Approved" &&
+                  activeCandidate.generatedUsername && (
+                    <div className="pt-4 border-t border-void-border space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-xs font-mono text-emerald-600 dark:text-emerald-400">
+                          Member Activated: @{activeCandidate.generatedUsername} ({activeCandidate.generatedMemberId || "Active"})
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShowOnboardingTaskForm((prev) => !prev)
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-circuit-green/15 border border-circuit-green/40 text-circuit-green font-mono text-xs font-bold hover:bg-circuit-green/25"
+                        >
+                          <ClipboardPlus className="w-3.5 h-3.5" />
+                          <span>
+                            {showOnboardingTaskForm
+                              ? "Hide Initial Task Form"
+                              : "Assign Initial Task"}
+                          </span>
+                        </button>
+                      </div>
+
+                      {showOnboardingTaskForm && (
+                        <form
+                          onSubmit={handleAssignInitialTask}
+                          className="p-4 rounded-xl bg-void-subtle border border-circuit-green/40 space-y-3"
+                        >
+                          <div className="font-mono text-[10px] uppercase text-circuit-green font-bold">
+                            Quick Onboarding Deliverable -&gt; @{activeCandidate.generatedUsername}
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <input
+                              type="text"
+                              required
+                              minLength={3}
+                              value={taskTitle}
+                              onChange={(e) => setTaskTitle(e.target.value)}
+                              placeholder="Initial task title"
+                              className="sm:col-span-2 px-3 py-2 rounded-lg bg-void-input border border-void-border text-xs text-ink"
+                            />
+                            <select
+                              value={taskPriority}
+                              onChange={(e) =>
+                                setTaskPriority(e.target.value as TaskPriority)
+                              }
+                              className="px-3 py-2 rounded-lg bg-void-input border border-void-border text-xs text-ink font-mono"
+                            >
+                              <option value="Low">Priority: Low</option>
+                              <option value="Medium">Priority: Medium</option>
+                              <option value="High">Priority: High</option>
+                              <option value="Urgent">Priority: Urgent</option>
+                            </select>
+                            <input
+                              type="date"
+                              required
+                              value={taskDueDate}
+                              onChange={(e) => setTaskDueDate(e.target.value)}
+                              className="px-3 py-2 rounded-lg bg-void-input border border-void-border text-xs text-ink font-mono"
+                            />
+                            <input
+                              type="text"
+                              value={taskDesc}
+                              onChange={(e) => setTaskDesc(e.target.value)}
+                              placeholder="Task description / onboarding brief..."
+                              className="sm:col-span-2 px-3 py-2 rounded-lg bg-void-input border border-void-border text-xs text-ink"
+                            />
+                          </div>
+                          <div className="flex justify-end">
+                            <button
+                              type="submit"
+                              disabled={assigningTask}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-circuit-green text-white dark:text-[#07090E] text-xs font-mono font-bold uppercase disabled:opacity-50"
+                            >
+                              <Send className="w-3.5 h-3.5" />
+                              <span>
+                                {assigningTask
+                                  ? "Assigning & Emailing..."
+                                  : "Assign & Email Member"}
+                              </span>
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </div>
+                  )}
               </div>
             </div>
           )}

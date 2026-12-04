@@ -29,6 +29,11 @@ export default function JoinPortalClient({
 
   const [submittedApp, setSubmittedApp] =
     useState<MembershipApplication | null>(null);
+  const [confirmEmailStatus, setConfirmEmailStatus] = useState<{
+    sent?: boolean;
+    provider?: string;
+    error?: string;
+  } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -119,6 +124,7 @@ export default function JoinPortalClient({
         setError(data.error || "Unable to submit application.");
       } else {
         setSubmittedApp(data.application);
+        setConfirmEmailStatus(data.emailStatus || null);
       }
     } catch {
       setError("Network error while submitting application.");
@@ -153,6 +159,13 @@ export default function JoinPortalClient({
           is queued with Interview ID <code className="text-cyan-axon font-mono">{interviewCode}</code>. Keep this ID ready for your induction interview—once inducted, your{" "}
           <code className="text-cyan-axon font-mono">/portfolio/[slug]</code>, Digital ID, and the password you set activate immediately.
         </p>
+        {confirmEmailStatus && (
+          <div className="max-w-lg mx-auto mb-6 px-4 py-2.5 rounded-lg bg-void-subtle border border-void-border font-mono text-[11px] text-ink-muted">
+            {confirmEmailStatus.sent
+              ? `Confirmation email with Interview ID ${interviewCode} dispatched to ${submittedApp.email}.`
+              : `Application logged. Email delivery status: ${confirmEmailStatus.error || confirmEmailStatus.provider || "pending"}.`}
+          </div>
+        )}
         <div className="inline-flex flex-wrap justify-center gap-4 font-mono text-xs">
           <Link
             href="/"

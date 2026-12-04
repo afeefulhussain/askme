@@ -233,6 +233,7 @@ CREATE TABLE IF NOT EXISTS public.tasks (
   assigned_by_name TEXT NOT NULL DEFAULT '',
   assigned_to TEXT NOT NULL DEFAULT '',
   assigned_to_name TEXT NOT NULL DEFAULT '',
+  priority TEXT NOT NULL DEFAULT 'Medium',
   status TEXT NOT NULL DEFAULT 'Assigned',
   due_date TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

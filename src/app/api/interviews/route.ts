@@ -12,6 +12,7 @@ import {
 import {
   sendInterviewInviteEmail,
   sendOnboardingWelcomeEmail,
+  type EmailSendResult,
 } from "@/lib/email";
 import { enqueueEmailDispatchJob } from "@/lib/jobs";
 import { getAuthenticatedContext } from "@/lib/sessionContext";
@@ -115,6 +116,7 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
+    let welcomeEmailStatus: EmailSendResult | undefined;
     if (raw.decision !== undefined) {
       const parsedReview = applicationReviewSchema.safeParse(raw);
       if (!parsedReview.success) {
@@ -156,18 +158,30 @@ export async function PATCH(req: NextRequest) {
         reviewed.generatedMemberId &&
         reviewed.generatedUsername
       ) {
-        await enqueueEmailDispatchJob(
-          `Welcome email -> ${reviewed.email} (${reviewed.generatedMemberId})`,
-          () =>
-            sendOnboardingWelcomeEmail({
-              email: reviewed.email,
-              name: reviewed.name,
-              memberId: reviewed.generatedMemberId!,
-              wingName: reviewed.preferredWing,
-              username: reviewed.generatedUsername!,
-              initialPassword: reviewed.issuedInitialPassword,
-            })
-        );
+        const wings = await getAllWings(true).catch(() => []);
+        const readableWingName =
+          wings.find((w) => w.id === reviewed.preferredWing)?.name ||
+          reviewed.preferredWing;
+        try {
+          welcomeEmailStatus = await sendOnboardingWelcomeEmail({
+            email: reviewed.email,
+            name: reviewed.name,
+            memberId: reviewed.generatedMemberId,
+            wingName: readableWingName,
+            username: reviewed.generatedUsername,
+            initialPassword: reviewed.issuedInitialPassword,
+          });
+        } catch (emailErr) {
+          console.error("[AXON INTERVIEW WELCOME EMAIL ERROR]", emailErr);
+          welcomeEmailStatus = {
+            sent: false,
+            provider: "resend",
+            error:
+              emailErr instanceof Error
+                ? emailErr.message
+                : "Welcome email dispatch failed",
+          };
+        }
       }
 
       latestApp = reviewed;
@@ -180,7 +194,10 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({ application: latestApp });
+    return NextResponse.json({
+      application: latestApp,
+      ...(welcomeEmailStatus ? { welcomeEmailStatus } : {}),
+    });
   } catch (err) {
     return handleApiError(err, "Failed to update interview desk record.");
   }

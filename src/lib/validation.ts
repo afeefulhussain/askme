@@ -292,10 +292,12 @@ export const taskCreateSchema = z.object({
   wingId: z.string().trim().min(1),
   title: z.string().trim().min(3, "Task title must be at least 3 characters.").max(180),
   description: z.string().trim().max(1500).optional().default(""),
+  priority: z.enum(["Low", "Medium", "High", "Urgent"]).optional().default("Medium"),
   assignedTo: z.string().trim().min(1, "Assignee username is required.").max(80).optional(),
   ownerName: z.string().trim().min(2).max(100).optional(),
   ownerRole: z.string().trim().min(2).max(80).optional(),
   dueDate: z.string().trim().min(4).max(40),
+  isOnboardingTask: z.boolean().optional(),
 });
 
 export const taskUpdateSchema = z.object({

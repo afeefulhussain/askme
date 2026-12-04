@@ -103,7 +103,7 @@ export function getDefaultFeaturePermissions(
     case "CORE_LEAD":
       return {
         can_assign_tasks: true,
-        can_approve_members: false,
+        can_approve_members: true,
         can_issue_certificates: false,
         can_manage_events: true,
         can_moderate_content: false,
@@ -218,7 +218,8 @@ export function canApproveApplications(
   role: PortalRole,
   permissions?: UserFeaturePermissions | null
 ): boolean {
-  return permissions ? permissions.can_approve_members : role === "SUPER_ADMIN";
+  if (role === "SUPER_ADMIN" || role === "CORE_LEAD") return true;
+  return Boolean(permissions?.can_approve_members);
 }
 
 export function canOpenInterviewDesk(
