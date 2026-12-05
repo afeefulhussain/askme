@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { ShieldCheck, FileCheck } from "lucide-react";
 import VerificationEngine from "@/components/VerificationEngine";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Credential Verification Registry",
   description:

@@ -109,8 +109,11 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const roleHistory = await getRoleHistory(80);
-    return NextResponse.json({ member: updatedMember, roleHistory });
+    const [roleHistory, wings] = await Promise.all([
+      getRoleHistory(80),
+      getAllWings(true),
+    ]);
+    return NextResponse.json({ member: updatedMember, roleHistory, wings });
   } catch (err) {
     return handleApiError(err, "Failed to save governance changes.");
   }

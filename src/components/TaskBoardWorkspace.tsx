@@ -79,10 +79,16 @@ export default function TaskBoardWorkspace({
 }: TaskBoardWorkspaceProps) {
   const [tasks, setTasks] = useState<WingTask[]>(initialTasks);
   const [searchQuery, setSearchQuery] = useState("");
+  const [wingFilter, setWingFilter] = useState("all");
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [statusSuccess, setStatusSuccess] = useState<string | null>(null);
+
+  const activeWings = useMemo(
+    () => wings.filter((w) => w.status !== "Archived"),
+    [wings]
+  );
 
   // Assign Task Form state
   const [showCreateForm, setShowCreateForm] = useState(
@@ -91,8 +97,13 @@ export default function TaskBoardWorkspace({
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState<TaskPriority>("Medium");
-  const [assignedTo, setAssignedTo] = useState(
-    preselectedAssignee || assignableTargets[0]?.username || ""
+  const initialTargetUser = preselectedAssignee || assignableTargets[0]?.username || "";
+  const [assignedTo, setAssignedTo] = useState(initialTargetUser);
+  const [selectedWingId, setSelectedWingId] = useState(
+    assignableTargets.find((m) => m.username === initialTargetUser)?.wingId ||
+      currentUser.wingId ||
+      wings[0]?.id ||
+      "technical"
   );
   const [dueDate, setDueDate] = useState(
     new Date(Date.now() + 5 * 86400000).toISOString().split("T")[0]
@@ -108,9 +119,13 @@ export default function TaskBoardWorkspace({
   React.useEffect(() => {
     if (preselectedAssignee) {
       setAssignedTo(preselectedAssignee);
+      const match = assignableTargets.find((m) => m.username === preselectedAssignee);
+      if (match?.wingId) {
+        setSelectedWingId(match.wingId);
+      }
       setShowCreateForm(true);
     }
-  }, [preselectedAssignee]);
+  }, [preselectedAssignee, assignableTargets]);
 
   const syncTasks = (next: WingTask[]) => {
     setTasks(next);
@@ -119,9 +134,12 @@ export default function TaskBoardWorkspace({
 
   const filteredTasks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return tasks;
-    return tasks.filter((t) =>
-      [
+    return tasks.filter((t) => {
+      if (wingFilter !== "all" && t.wingId !== wingFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return [
         t.title,
         t.description || "",
         t.assignedToName || t.ownerName,
@@ -130,9 +148,9 @@ export default function TaskBoardWorkspace({
       ]
         .join(" ")
         .toLowerCase()
-        .includes(q)
-    );
-  }, [tasks, searchQuery, wingNameMap]);
+        .includes(q);
+    });
+  }, [tasks, searchQuery, wingFilter, wingNameMap]);
 
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -149,7 +167,7 @@ export default function TaskBoardWorkspace({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          wingId: targetMember.wingId || currentUser.wingId,
+          wingId: selectedWingId || targetMember.wingId || currentUser.wingId,
           title: title.trim(),
           description: description.trim(),
           priority,
@@ -263,6 +281,19 @@ export default function TaskBoardWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <select
+            aria-label="Filter tasks by directorate"
+            value={wingFilter}
+            onChange={(e) => setWingFilter(e.target.value)}
+            className="bg-void-400 border border-void-border rounded-lg px-3 py-2 text-ink"
+          >
+            <option value="all">All Directorates ({activeWings.length})</option>
+            {activeWings.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+              </option>
+            ))}
+          </select>
           <input
             type="search"
             value={searchQuery}
@@ -357,12 +388,38 @@ export default function TaskBoardWorkspace({
             </div>
             <div>
               <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
+                Directorate / Wing *
+              </label>
+              <select
+                required
+                value={selectedWingId}
+                onChange={(e) => setSelectedWingId(e.target.value)}
+                className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
+              >
+                {activeWings.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name} ({w.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
                 Assign To *
               </label>
               <select
                 required
                 value={assignedTo}
-                onChange={(e) => setAssignedTo(e.target.value)}
+                onChange={(e) => {
+                  const nextUser = e.target.value;
+                  setAssignedTo(nextUser);
+                  const found = assignableTargets.find(
+                    (m) => m.username === nextUser
+                  );
+                  if (found?.wingId) {
+                    setSelectedWingId(found.wingId);
+                  }
+                }}
                 className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
               >
                 {assignableTargets.map((m) => (
@@ -372,7 +429,7 @@ export default function TaskBoardWorkspace({
                 ))}
               </select>
             </div>
-            <div>
+            <div className="md:col-span-2">
               <label className="block text-slate-700 dark:text-slate-300 mb-1 uppercase text-[10px]">
                 Task Brief / Acceptance Criteria
               </label>

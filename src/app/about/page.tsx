@@ -206,24 +206,38 @@ export default async function AboutPage() {
                     </div>
                   </div>
                   <div className="space-y-1.5 border-t border-void-border pt-2.5 text-[11px]">
-                    <Link
-                      href={`/portfolio/${wing.leadUsername}`}
-                      className="flex items-center justify-between text-ink hover:text-cyan-axon"
-                    >
-                      <span>{wing.lead}</span>
-                      <span className="text-[10px] text-ink-muted">
-                        Director →
-                      </span>
-                    </Link>
-                    <Link
-                      href={`/portfolio/${wing.coLeadUsername}`}
-                      className="flex items-center justify-between text-slate-700 dark:text-slate-300 hover:text-cyan-axon"
-                    >
-                      <span>{wing.coLead}</span>
-                      <span className="text-[10px] text-ink-muted">
-                        Co-Director →
-                      </span>
-                    </Link>
+                    {wing.leadUsername ? (
+                      <Link
+                        href={`/portfolio/${wing.leadUsername}`}
+                        className="flex items-center justify-between text-ink hover:text-cyan-axon"
+                      >
+                        <span>{wing.lead}</span>
+                        <span className="text-[10px] text-ink-muted">
+                          Director →
+                        </span>
+                      </Link>
+                    ) : (
+                      <div className="flex items-center justify-between text-ink-muted">
+                        <span>Unassigned (Open Seat)</span>
+                        <span className="text-[10px]">Director</span>
+                      </div>
+                    )}
+                    {wing.coLeadUsername ? (
+                      <Link
+                        href={`/portfolio/${wing.coLeadUsername}`}
+                        className="flex items-center justify-between text-slate-700 dark:text-slate-300 hover:text-cyan-axon"
+                      >
+                        <span>{wing.coLead}</span>
+                        <span className="text-[10px] text-ink-muted">
+                          Co-Director →
+                        </span>
+                      </Link>
+                    ) : (
+                      <div className="flex items-center justify-between text-ink-muted">
+                        <span>Unassigned (Open Seat)</span>
+                        <span className="text-[10px]">Co-Director</span>
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}

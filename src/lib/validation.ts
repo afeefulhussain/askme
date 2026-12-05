@@ -201,10 +201,17 @@ export const certificateUpdateSchema = z.object({
 
 export const certificateCreateSchema = z.object({
   recipientName: z.string().trim().min(2).max(120),
+  recipientEmail: z
+    .string()
+    .trim()
+    .email("Enter a valid recipient email address.")
+    .optional()
+    .or(z.literal("")),
   eventOrRole: z.string().trim().min(3).max(200),
   memberId: z.string().trim().max(40).optional(),
   issueDate: z.string().trim().optional(),
   certCode: z.string().trim().max(40).optional(),
+  codePrefix: z.enum(["AXN-CERT", "AXN-26"]).optional(),
   type: z
     .enum([
       "Leadership Appointment",

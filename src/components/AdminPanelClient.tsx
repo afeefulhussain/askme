@@ -28,7 +28,9 @@ import {
   Trash2,
   Pencil,
   X,
+  ExternalLink,
 } from "lucide-react";
+import { buildLinkedInUrlFromCertificate } from "@/lib/linkedin";
 import AdminGovernancePanel from "@/components/AdminGovernancePanel";
 import InterviewDeskWorkspace from "@/components/InterviewDeskWorkspace";
 import LogoutButton from "@/components/LogoutButton";
@@ -250,10 +252,17 @@ export default function AdminPanelClient({
   );
   const certMountRef = useRef(false);
   const [certRecipient, setCertRecipient] = useState("");
+  const [certRecipientEmail, setCertRecipientEmail] = useState("");
+  const [certMemberId, setCertMemberId] = useState("");
+  const [certCustomCode, setCertCustomCode] = useState("");
+  const [certCodePrefix, setCertCodePrefix] = useState<"AXN-CERT" | "AXN-26">(
+    "AXN-CERT"
+  );
   const [certRole, setCertRole] = useState("");
   const [certType, setCertType] =
     useState<VerifiedCertificate["type"]>("Technical Distinction");
-  const [certIssuedSuccess, setCertIssuedSuccess] = useState<string | null>(
+  const [certIssuedSuccess, setCertIssuedSuccess] = useState<string | null>(null);
+  const [certIssuedEmailNote, setCertIssuedEmailNote] = useState<string | null>(
     null
   );
   const [csvPaste, setCsvPaste] = useState(
@@ -700,21 +709,40 @@ export default function AdminPanelClient({
     if (!certRecipient.trim() || !certRole.trim() || actionLockRef.current)
       return;
     actionLockRef.current = true;
+    setCertIssuedSuccess(null);
+    setCertIssuedEmailNote(null);
     try {
       const res = await fetch("/api/certificates", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           recipientName: certRecipient,
+          recipientEmail: certRecipientEmail.trim() || undefined,
+          memberId: certMemberId.trim() || undefined,
+          certCode: certCustomCode.trim() || undefined,
+          codePrefix: certCodePrefix,
           eventOrRole: certRole,
           type: certType,
         }),
       });
       if (res.ok) {
-        const data = (await res.json()) as { certificate: VerifiedCertificate };
+        const data = (await res.json()) as {
+          certificate: VerifiedCertificate;
+          emailStatus?: { sent?: boolean; provider?: string; error?: string };
+        };
         setCertificates([data.certificate, ...certificates]);
         setCertIssuedSuccess(data.certificate.certCode);
+        if (data.emailStatus) {
+          setCertIssuedEmailNote(
+            data.emailStatus.sent
+              ? "Confirmation & 1-click Add to LinkedIn email sent."
+              : `Email status: ${data.emailStatus.error || data.emailStatus.provider || "not configured"}.`
+          );
+        }
         setCertRecipient("");
+        setCertRecipientEmail("");
+        setCertMemberId("");
+        setCertCustomCode("");
         setCertRole("");
       }
     } finally {
@@ -1849,9 +1877,16 @@ export default function AdminPanelClient({
                 Issue Single Certificate
               </h3>
               {certIssuedSuccess && (
-                <div className="p-3 rounded bg-circuit-green/10 border border-circuit-green/40 text-circuit-green text-xs">
-                  Anchored:{" "}
-                  <strong className="text-ink">{certIssuedSuccess}</strong>
+                <div className="p-3 rounded bg-circuit-green/10 border border-circuit-green/40 text-circuit-green text-xs space-y-1">
+                  <div>
+                    Anchored:{" "}
+                    <strong className="text-ink">{certIssuedSuccess}</strong>
+                  </div>
+                  {certIssuedEmailNote && (
+                    <div className="text-[11px] text-ink-muted">
+                      {certIssuedEmailNote}
+                    </div>
+                  )}
                 </div>
               )}
               <form onSubmit={handleIssueCertificate} className="space-y-3">
@@ -1860,8 +1895,44 @@ export default function AdminPanelClient({
                   required
                   value={certRecipient}
                   onChange={(e) => setCertRecipient(e.target.value)}
-                  placeholder="Recipient Full Name"
+                  placeholder="Recipient Full Name *"
                   className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
+                />
+                <input
+                  type="email"
+                  value={certRecipientEmail}
+                  onChange={(e) => setCertRecipientEmail(e.target.value)}
+                  placeholder="Recipient Email (optional — auto-sends LinkedIn link)"
+                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <select
+                    aria-label="Credential serial format"
+                    value={certCodePrefix}
+                    onChange={(e) =>
+                      setCertCodePrefix(
+                        e.target.value as "AXN-CERT" | "AXN-26"
+                      )
+                    }
+                    className="bg-void-400 border border-void-border rounded px-3 py-2 text-ink text-xs"
+                  >
+                    <option value="AXN-CERT">Auto Serial: AXN-CERT-XXXX</option>
+                    <option value="AXN-26">Auto Role Serial: AXN-26-XXX</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={certCustomCode}
+                    onChange={(e) => setCertCustomCode(e.target.value)}
+                    placeholder="Custom Code (optional)"
+                    className="bg-void-400 border border-void-border rounded px-3 py-2 text-ink text-xs"
+                  />
+                </div>
+                <input
+                  type="text"
+                  value={certMemberId}
+                  onChange={(e) => setCertMemberId(e.target.value)}
+                  placeholder="Member ID e.g. AXN-26-313 (optional)"
+                  className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink text-xs"
                 />
                 <select
                   value={certType}
@@ -1885,7 +1956,7 @@ export default function AdminPanelClient({
                   required
                   value={certRole}
                   onChange={(e) => setCertRole(e.target.value)}
-                  placeholder="Citation / Event / Role"
+                  placeholder="Citation / Event / Role *"
                   className="w-full bg-void-400 border border-void-border rounded px-3 py-2 text-ink"
                 />
                 <button
@@ -1942,7 +2013,18 @@ export default function AdminPanelClient({
                         {cert.recipientName} — {cert.eventOrRole}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {cert.status === "Active" && (
+                        <a
+                          href={buildLinkedInUrlFromCertificate(cert)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-1.5 rounded bg-[#0A66C2] text-white hover:opacity-90 text-[10px] font-sans font-semibold inline-flex items-center gap-1"
+                        >
+                          <span>LinkedIn</span>
+                          <ExternalLink className="w-2.5 h-2.5" />
+                        </a>
+                      )}
                       {sessionUser.rbacRole === "SUPER_ADMIN" && (
                         <button
                           type="button"

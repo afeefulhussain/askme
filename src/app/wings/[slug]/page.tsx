@@ -105,18 +105,30 @@ export default async function WingDetailPage({ params }: PageProps) {
             <span>Apply to Join {wing.code}</span>
             <ArrowUpRight className="w-4 h-4" />
           </Link>
-          <Link
-            href={`/portfolio/${wing.leadUsername}`}
-            className="px-5 py-3 bg-void-card border border-void-border text-ink hover:border-cyan-axon rounded transition-colors"
-          >
-            Director: {wing.lead} →
-          </Link>
-          <Link
-            href={`/portfolio/${wing.coLeadUsername}`}
-            className="px-5 py-3 bg-void-card border border-void-border text-ink hover:border-cyan-axon rounded transition-colors"
-          >
-            Co-Director: {wing.coLead} →
-          </Link>
+          {wing.leadUsername ? (
+            <Link
+              href={`/portfolio/${wing.leadUsername}`}
+              className="px-5 py-3 bg-void-card border border-void-border text-ink hover:border-cyan-axon rounded transition-colors"
+            >
+              Director: {wing.lead} →
+            </Link>
+          ) : (
+            <span className="px-5 py-3 bg-void-card border border-void-border text-ink-muted rounded">
+              Director: Unassigned (Open Seat)
+            </span>
+          )}
+          {wing.coLeadUsername ? (
+            <Link
+              href={`/portfolio/${wing.coLeadUsername}`}
+              className="px-5 py-3 bg-void-card border border-void-border text-ink hover:border-cyan-axon rounded transition-colors"
+            >
+              Co-Director: {wing.coLead} →
+            </Link>
+          ) : (
+            <span className="px-5 py-3 bg-void-card border border-void-border text-ink-muted rounded">
+              Co-Director: Unassigned (Open Seat)
+            </span>
+          )}
         </div>
       </div>
 
@@ -126,7 +138,7 @@ export default async function WingDetailPage({ params }: PageProps) {
             Technical Focus &amp; Research Pillars
           </h2>
           <div className="flex flex-wrap gap-2">
-            {wing.focus.map((f) => (
+            {(wing.focus.length > 0 ? wing.focus : ["General Directorate Operations"]).map((f) => (
               <span
                 key={f}
                 className="px-3 py-1 bg-void-subtle border border-void-border text-ink rounded"
@@ -142,7 +154,7 @@ export default async function WingDetailPage({ params }: PageProps) {
             Approved Engineering Toolchains
           </h2>
           <div className="flex flex-wrap gap-2">
-            {wing.tools.map((t) => (
+            {(wing.tools.length > 0 ? wing.tools : ["AXON Core Workspace"]).map((t) => (
               <span
                 key={t}
                 className="px-3 py-1 bg-void-subtle border border-void-border text-cyan-axon rounded"

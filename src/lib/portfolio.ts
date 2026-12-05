@@ -98,6 +98,20 @@ export const DEMO_PORTFOLIO_PROFILE: MemberPortfolioProfile = {
   chapter: "IMAC, UET Lahore",
   rollNumber: "2023-IMAC-01",
   department: "IMAC Engineering",
+  certificates: [
+    {
+      certCode: "AXN-26-313",
+      eventOrRole: "President & Systems Architect — Executive Council",
+      issueDate: "2026-10-01",
+      type: "Leadership Appointment",
+    },
+    {
+      certCode: "AXN-CERT-9042",
+      eventOrRole: "AXON Inaugural Systems Architecture & Deployment Lead",
+      issueDate: "2026-11-15",
+      type: "Technical Distinction",
+    },
+  ],
 };
 
 function computeInitials(name: string): string {

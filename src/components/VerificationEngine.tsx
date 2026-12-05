@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   ShieldCheck,
   CheckCircle2,
@@ -14,7 +15,9 @@ import {
   ShieldAlert,
   ChevronLeft,
   ChevronRight,
+  ExternalLink,
 } from "lucide-react";
+import { buildLinkedInUrlFromCertificate } from "@/lib/linkedin";
 import type { VerifiedCertificate } from "@/lib/types";
 
 interface VerificationEngineProps {
@@ -24,8 +27,12 @@ interface VerificationEngineProps {
 export default function VerificationEngine({
   initialCode = "",
 }: VerificationEngineProps) {
-  const [query, setQuery] = useState(initialCode);
-  const [debouncedQuery, setDebouncedQuery] = useState(initialCode);
+  const searchParams = useSearchParams();
+  const urlCodeParam =
+    searchParams.get("code") || searchParams.get("id") || initialCode || "";
+
+  const [query, setQuery] = useState(urlCodeParam);
+  const [debouncedQuery, setDebouncedQuery] = useState(urlCodeParam);
   const [results, setResults] = useState<
     VerifiedCertificate[] | "not_found" | null
   >(null);
@@ -118,11 +125,14 @@ export default function VerificationEngine({
   }, [debouncedQuery, dirPage]);
 
   useEffect(() => {
-    if (initialCode) {
-      setQuery(initialCode);
-      void handleSearch(initialCode);
+    const clean = urlCodeParam.trim();
+    if (clean) {
+      setQuery(clean);
+      setDebouncedQuery(clean);
+      void handleSearch(clean);
     }
-  }, [initialCode, handleSearch]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlCodeParam]);
 
   return (
     <div className="w-full space-y-8">
@@ -316,8 +326,8 @@ export default function VerificationEngine({
                     </div>
                   </div>
 
-                  {/* Institutional Footer Seal */}
-                  <div className="pt-4 flex flex-col sm:flex-row items-start sm:items-center justify-between text-[11px] font-mono text-ink-muted gap-2">
+                  {/* Institutional Footer Seal & 1-Click Add to LinkedIn */}
+                  <div className="pt-4 flex flex-col sm:flex-row items-start sm:items-center justify-between text-[11px] font-mono text-ink-muted gap-3">
                     <div className="flex items-center gap-2">
                       <span
                         className={`w-1.5 h-1.5 rounded-full ${
@@ -332,8 +342,21 @@ export default function VerificationEngine({
                           : "CREDENTIAL REVOKED BY AXON EXECUTIVE COUNCIL"}
                       </span>
                     </div>
-                    <div className="text-ink-muted">
-                      ASKME.PK // IMAC NODE 01
+                    <div className="flex flex-wrap items-center gap-3">
+                      {result.status === "Active" && (
+                        <a
+                          href={buildLinkedInUrlFromCertificate(result)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-[#0A66C2] hover:opacity-90 text-white font-sans text-xs font-semibold transition-opacity"
+                        >
+                          <span>Add to LinkedIn</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                      <span className="text-ink-muted">
+                        ASKME.PK // IMAC NODE 01
+                      </span>
                     </div>
                   </div>
                 </div>

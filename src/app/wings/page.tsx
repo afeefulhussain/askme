@@ -87,28 +87,50 @@ export default async function WingsPage() {
                 <div className="text-[10px] text-ink-muted uppercase border-b border-void-border pb-1.5">
                   WING LEADERSHIP
                 </div>
-                <Link
-                  href={`/portfolio/${wing.leadUsername}`}
-                  className="block hover:text-cyan-axon transition-colors"
-                >
-                  <div className="text-[10px] text-cyan-axon uppercase">
-                    DIRECTOR
+                {wing.leadUsername ? (
+                  <Link
+                    href={`/portfolio/${wing.leadUsername}`}
+                    className="block hover:text-cyan-axon transition-colors"
+                  >
+                    <div className="text-[10px] text-cyan-axon uppercase">
+                      DIRECTOR
+                    </div>
+                    <div className="font-serif text-base font-bold text-ink">
+                      {wing.lead}
+                    </div>
+                  </Link>
+                ) : (
+                  <div>
+                    <div className="text-[10px] text-cyan-axon uppercase">
+                      DIRECTOR
+                    </div>
+                    <div className="font-serif text-base font-bold text-ink-muted">
+                      Unassigned (Open Seat)
+                    </div>
                   </div>
-                  <div className="font-serif text-base font-bold text-ink">
-                    {wing.lead}
+                )}
+                {wing.coLeadUsername ? (
+                  <Link
+                    href={`/portfolio/${wing.coLeadUsername}`}
+                    className="block pt-2 border-t border-void-border hover:text-cyan-axon transition-colors"
+                  >
+                    <div className="text-[10px] text-ink-muted uppercase">
+                      CO-DIRECTOR
+                    </div>
+                    <div className="font-serif text-sm font-semibold text-slate-800 dark:text-slate-200">
+                      {wing.coLead}
+                    </div>
+                  </Link>
+                ) : (
+                  <div className="pt-2 border-t border-void-border">
+                    <div className="text-[10px] text-ink-muted uppercase">
+                      CO-DIRECTOR
+                    </div>
+                    <div className="font-serif text-sm font-semibold text-ink-muted">
+                      Unassigned (Open Seat)
+                    </div>
                   </div>
-                </Link>
-                <Link
-                  href={`/portfolio/${wing.coLeadUsername}`}
-                  className="block pt-2 border-t border-void-border hover:text-cyan-axon transition-colors"
-                >
-                  <div className="text-[10px] text-ink-muted uppercase">
-                    CO-DIRECTOR
-                  </div>
-                  <div className="font-serif text-sm font-semibold text-slate-800 dark:text-slate-200">
-                    {wing.coLead}
-                  </div>
-                </Link>
+                )}
                 <div className="pt-2 border-t border-void-border text-[10px] text-ink-muted">
                   IMAC, UET Lahore Chapter Node
                 </div>

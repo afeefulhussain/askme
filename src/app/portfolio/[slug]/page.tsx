@@ -33,14 +33,24 @@ interface PageProps {
 async function resolvePublicMember(slug: string): Promise<AxonMember | null> {
   if (isSupabaseConfigured()) {
     const dbMember = await getMemberByUsername(slug).catch(() => null);
-    if (!dbMember || dbMember.rbacRole === "PENDING_APPLICANT" || !dbMember.isPublic) {
+    if (
+      !dbMember ||
+      dbMember.rbacRole === "PENDING_APPLICANT" ||
+      dbMember.accountStatus === "removed" ||
+      !dbMember.isPublic
+    ) {
       return null;
     }
     return dbMember;
   }
 
   const staticMember = MEMBERS_PORTFOLIOS[slug] || null;
-  if (!staticMember || staticMember.rbacRole === "PENDING_APPLICANT" || !staticMember.isPublic) {
+  if (
+    !staticMember ||
+    staticMember.rbacRole === "PENDING_APPLICANT" ||
+    staticMember.accountStatus === "removed" ||
+    !staticMember.isPublic
+  ) {
     return null;
   }
   return staticMember;

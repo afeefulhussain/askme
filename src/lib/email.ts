@@ -3,6 +3,12 @@
  * Uses pure standard Web `fetch` (zero Node TCP/SMTP sockets).
  */
 
+import {
+  buildLinkedInCertificationUrl,
+  buildLinkedInUrlFromCertificate,
+  parseIssueDateParts,
+} from "@/lib/linkedin";
+
 const DEFAULT_FROM = process.env.AXON_FROM_EMAIL || "AXON <axon@askme.pk>";
 const SECRETARIAT_EMAIL = "axon@askme.pk";
 
@@ -311,6 +317,17 @@ export async function sendOnboardingWelcomeEmail(params: {
   username: string;
   initialPassword?: string;
 }): Promise<EmailSendResult> {
+  const { issueYear, issueMonth } = parseIssueDateParts(
+    new Date().toISOString().split("T")[0]
+  );
+  const linkedInUrl = buildLinkedInCertificationUrl({
+    name: `${params.wingName} Member Appointment — AXON`,
+    issueYear,
+    issueMonth,
+    certId: params.memberId,
+    certUrl: `https://askme.pk/verify?code=${encodeURIComponent(params.memberId)}`,
+  });
+
   return dispatchEmail({
     to: params.email,
     subject: "Welcome to AXON — Now You Are a Member",
@@ -342,8 +359,11 @@ export async function sendOnboardingWelcomeEmail(params: {
           <a href="https://askme.pk/login" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 24px;background:#00F0FF;color:#0A0D14;font-weight:bold;font-size:13px;text-decoration:none;border-radius:8px;margin-right:10px;margin-bottom:8px;">
             Sign In to AXON Portal (/login)
           </a>
-          <a href="${AXON_WHATSAPP_COMMUNITY_URL}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 22px;background:#10B981;color:#0A0D14;font-weight:bold;font-size:13px;text-decoration:none;border-radius:8px;margin-bottom:8px;">
+          <a href="${AXON_WHATSAPP_COMMUNITY_URL}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 22px;background:#10B981;color:#0A0D14;font-weight:bold;font-size:13px;text-decoration:none;border-radius:8px;margin-right:10px;margin-bottom:8px;">
             Join AXON WhatsApp Community
+          </a>
+          <a href="${linkedInUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 20px;background:#0A66C2;color:#FFFFFF;font-weight:bold;font-size:13px;text-decoration:none;border-radius:8px;margin-bottom:8px;">
+            Add to LinkedIn
           </a>
         </div>
 
@@ -528,6 +548,63 @@ export async function sendContactRoutingEmail(params: {
         <p><strong>Organization:</strong> ${escapeEmailHtml(params.organization)}</p>
         <div style="padding:16px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;color:#0A0D14;white-space:pre-wrap;">${escapeEmailHtml(params.message)}</div>
         ${renderEmailFooter(false)}
+      </div>
+    `,
+  });
+}
+
+export async function sendCertificateIssuedEmail(params: {
+  email: string;
+  recipientName: string;
+  certCode: string;
+  eventOrRole: string;
+  issueDate: string;
+  type: string;
+  issuerAuthority: string;
+}): Promise<EmailSendResult> {
+  const verifyUrl = `https://askme.pk/verify?code=${encodeURIComponent(params.certCode)}`;
+  const linkedInUrl = buildLinkedInUrlFromCertificate({
+    certCode: params.certCode,
+    eventOrRole: params.eventOrRole,
+    issueDate: params.issueDate,
+  });
+
+  return dispatchEmail({
+    to: params.email,
+    subject: `AXON Verified Credential Issued — ${params.certCode}`,
+    html: `
+      <div style="font-family:Inter,Arial,sans-serif;background:#0A0D14;color:#F8FAFC;padding:32px;border:1px solid #1E2738;border-radius:12px;max-width:600px;margin:0 auto;">
+        <div style="font-family:monospace;color:#10B981;font-size:11px;letter-spacing:1.8px;text-transform:uppercase;">
+          AXON CREDENTIAL REGISTRY // VERIFIED SEAL
+        </div>
+        <h2 style="font-family:'Times New Roman',Georgia,serif;color:#FFFFFF;margin:14px 0 8px;font-weight:normal;font-size:25px;">
+          Congratulations, ${escapeEmailHtml(params.recipientName)}
+        </h2>
+        <p style="color:#CBD5E1;font-size:14px;line-height:1.65;">
+          A new cryptographic credential has been anchored to your name on <strong style="color:#00F0FF;">askme.pk</strong> and is ready for one-click verification or addition to your LinkedIn profile.
+        </p>
+
+        <div style="margin:22px 0;padding:18px 20px;background:#0D121D;border:1px solid #1E2738;border-radius:10px;font-size:13px;line-height:1.9;color:#E2E8F0;">
+          <div><strong style="color:#00F0FF;font-family:monospace;">CREDENTIAL CODE:</strong> <span style="font-family:monospace;font-weight:bold;color:#10B981;">${escapeEmailHtml(params.certCode)}</span></div>
+          <div><strong style="color:#94A3B8;font-family:monospace;">CITATION / ROLE:</strong> ${escapeEmailHtml(params.eventOrRole)}</div>
+          <div><strong style="color:#94A3B8;font-family:monospace;">CATEGORY:</strong> ${escapeEmailHtml(params.type)}</div>
+          <div><strong style="color:#94A3B8;font-family:monospace;">ISSUED DATE:</strong> ${escapeEmailHtml(params.issueDate)}</div>
+          <div><strong style="color:#94A3B8;font-family:monospace;">ISSUER AUTHORITY:</strong> ${escapeEmailHtml(params.issuerAuthority)}</div>
+        </div>
+
+        <div style="margin:24px 0;">
+          <a href="${linkedInUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 22px;background:#0A66C2;color:#FFFFFF;font-weight:bold;font-size:13px;text-decoration:none;border-radius:8px;margin-right:10px;margin-bottom:8px;">
+            Add to LinkedIn
+          </a>
+          <a href="${verifyUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 22px;background:#10B981;color:#0A0D14;font-weight:bold;font-size:13px;text-decoration:none;border-radius:8px;margin-bottom:8px;">
+            Open Verification Seal
+          </a>
+        </div>
+
+        <div style="font-size:12px;color:#94A3B8;line-height:1.7;">
+          Public Verification URL: <a href="${verifyUrl}" style="color:#00F0FF;">${verifyUrl}</a>
+        </div>
+        ${renderEmailFooter(true)}
       </div>
     `,
   });

@@ -24,8 +24,13 @@ import {
   Users,
   CheckCheck,
   ClipboardCheck,
+  ExternalLink,
 } from "lucide-react";
-import { GitHubIcon } from "@/components/BrandIcons";
+import {
+  buildLinkedInCertificationUrl,
+  buildLinkedInUrlFromCertificate,
+} from "@/lib/linkedin";
+import { GitHubIcon, LinkedInIcon } from "@/components/BrandIcons";
 import DigitalIdCard from "@/components/DigitalIdCard";
 import InterviewDeskWorkspace from "@/components/InterviewDeskWorkspace";
 import LogoutButton from "@/components/LogoutButton";
@@ -809,7 +814,9 @@ export default function MemberDashboardClient({
           canAssignTasks={effectivePermissions.can_assign_tasks}
           preselectedAssignee={preselectedAssignee}
           onTasksChange={setTasksList}
-          onNotifyTriggered={refreshNotifications}
+          onNotifyTriggered={() => {
+            window.dispatchEvent(new Event("axon-notifications-changed"));
+          }}
         />
       )}
 
@@ -998,6 +1005,29 @@ export default function MemberDashboardClient({
                   • Scope: {member.portalResponsibilities}
                 </div>
               )}
+              <div className="pt-3 flex flex-wrap gap-2">
+                <a
+                  href={buildLinkedInCertificationUrl({
+                    name: `${member.designation} — ${member.wing}`,
+                    issueYear: 2026,
+                    issueMonth: 10,
+                    certId: member.memberId,
+                  })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-[#0A66C2] text-white font-sans text-xs font-semibold hover:opacity-90 transition-opacity"
+                >
+                  <LinkedInIcon className="w-3.5 h-3.5" />
+                  <span>Add to LinkedIn</span>
+                </a>
+                <Link
+                  href={`/verify?code=${encodeURIComponent(member.memberId)}`}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-void-subtle border border-void-border text-cyan-axon hover:border-cyan-axon font-mono text-[11px] font-semibold transition-colors"
+                >
+                  <span>Verify Seal</span>
+                  <ExternalLink className="w-3 h-3" />
+                </Link>
+              </div>
             </div>
 
             {/* Password Governance Policy Banner */}
@@ -1751,12 +1781,25 @@ export default function MemberDashboardClient({
                   </div>
                 </div>
 
-                <Link
-                  href={`/verify?code=${encodeURIComponent(cert.certCode)}`}
-                  className="px-4 py-2 bg-void-subtle border border-cyan-axon text-cyan-axon hover:bg-cyan-axon hover:text-white dark:hover:text-[#07090E] rounded font-semibold transition-colors text-center shrink-0"
-                >
-                  Open Verification Seal
-                </Link>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {cert.status === "Active" && (
+                    <a
+                      href={buildLinkedInUrlFromCertificate(cert)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0A66C2] hover:opacity-90 text-white font-sans text-xs font-semibold rounded transition-opacity"
+                    >
+                      <LinkedInIcon className="w-3.5 h-3.5" />
+                      <span>Add to LinkedIn</span>
+                    </a>
+                  )}
+                  <Link
+                    href={`/verify?code=${encodeURIComponent(cert.certCode)}`}
+                    className="px-4 py-2 bg-void-subtle border border-cyan-axon text-cyan-axon hover:bg-cyan-axon hover:text-white dark:hover:text-[#07090E] rounded font-semibold transition-colors text-center shrink-0"
+                  >
+                    Open Verification Seal
+                  </Link>
+                </div>
               </div>
             ))
           )}

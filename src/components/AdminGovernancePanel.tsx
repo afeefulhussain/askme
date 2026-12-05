@@ -267,6 +267,7 @@ export default function AdminGovernancePanel({
       const data = (await res.json()) as {
         member?: SafeSessionMember;
         roleHistory?: RoleHistoryEntry[];
+        wings?: Wing[];
         error?: string;
       };
       if (!res.ok || !data.member) {
@@ -278,14 +279,20 @@ export default function AdminGovernancePanel({
           m.username === data.member!.username ? data.member! : m
         )
       );
+      if (data.wings) {
+        onWingsChange(data.wings);
+      }
       if (data.roleHistory) {
         onRoleHistoryChange(data.roleHistory);
       }
       setEditRole(data.member.rbacRole);
+      setEditWingId(data.member.wingId || "");
+      setEditDesignation(data.member.designation);
+      setEditReportsTo("");
       setEditAccountStatus("removed");
       setEditSupervisedWings([]);
       setUserMsg(
-        `Removed @${data.member.username}: status set to removed, leadership revoked, and login blocked.`
+        `Removed @${data.member.username}: status set to removed, personal leadership/wing pointers cleared (directorates preserved), and login blocked.`
       );
     } catch {
       setUserErr("Network error while removing member.");
@@ -322,6 +329,7 @@ export default function AdminGovernancePanel({
       const data = (await res.json()) as {
         member?: SafeSessionMember;
         roleHistory?: RoleHistoryEntry[];
+        wings?: Wing[];
         error?: string;
       };
       if (!res.ok || !data.member) {
@@ -333,6 +341,9 @@ export default function AdminGovernancePanel({
           m.username === data.member!.username ? data.member! : m
         )
       );
+      if (data.wings) {
+        onWingsChange(data.wings);
+      }
       if (data.roleHistory) {
         onRoleHistoryChange(data.roleHistory);
       }

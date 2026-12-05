@@ -1305,6 +1305,47 @@ export async function createApplication(input: {
   return mapAppRow(data as unknown as Record<string, unknown>);
 }
 
+async function allocateNextAxon26Code(
+  sb: ReturnType<typeof requireAdminClient>,
+  minSeed = 351
+): Promise<string> {
+  const [userCodes, certCodes] = await Promise.all([
+    sb
+      .from("users")
+      .select("axon_member_id")
+      .ilike("axon_member_id", "AXN-26-%"),
+    sb
+      .from("certificates")
+      .select("cert_code")
+      .ilike("cert_code", "AXN-26-%"),
+  ]);
+
+  let maxNum = minSeed - 1;
+  const used = new Set<string>();
+  for (const r of [...(userCodes.data || []), ...(certCodes.data || [])]) {
+    const raw = String(
+      (r as { axon_member_id?: string; cert_code?: string }).axon_member_id ||
+        (r as { cert_code?: string }).cert_code ||
+        ""
+    ).toUpperCase();
+    if (!raw) continue;
+    used.add(raw);
+    const m = raw.match(/^AXN-26-(\d+)$/);
+    if (m) {
+      const n = Number(m[1]);
+      if (Number.isFinite(n) && n > maxNum) maxNum = n;
+    }
+  }
+
+  let seq = maxNum + 1;
+  let candidate = `AXN-26-${String(seq).padStart(3, "0")}`;
+  while (used.has(candidate)) {
+    seq += 1;
+    candidate = `AXN-26-${String(seq).padStart(3, "0")}`;
+  }
+  return candidate;
+}
+
 export async function reviewApplication(input: {
   id: string;
   decision: "Approved" | "Rejected";
@@ -1375,22 +1416,18 @@ export async function reviewApplication(input: {
 
   if (input.decision === "Approved") {
     assignedRole = input.assignedRole || "APPROVED_MEMBER";
-    const { count } = await sb
-      .from("users")
-      .select("id", { count: "exact" })
-      .limit(1);
-    const seq = 350 + (count || 0) + 1;
-    generatedMemberId = `AXN-26-${String(seq).padStart(3, "0")}`;
+    generatedMemberId = await allocateNextAxon26Code(sb, 351);
+    const seqNum = Number(generatedMemberId.replace(/\D/g, "").slice(-3)) || 351;
 
     let baseUsername =
-      slugify(app.name.split(" ")[0] || app.name) || `member${seq}`;
+      slugify(app.name.split(" ")[0] || app.name) || `member${seqNum}`;
     const { data: dupUser } = await sb
       .from("users")
       .select("username")
       .eq("username", baseUsername)
       .maybeSingle();
     if (dupUser) {
-      baseUsername = `${baseUsername}-${seq}`;
+      baseUsername = `${baseUsername}-${seqNum}`;
     }
     generatedUsername = baseUsername;
 
@@ -2120,34 +2157,111 @@ export async function getEventRsvps(slug?: string): Promise<EventRsvp[]> {
 /* Certificates & Cryptographic Verification                                  */
 /* -------------------------------------------------------------------------- */
 
+export async function findCertificateRecipientEmail(
+  memberId?: string,
+  recipientName?: string
+): Promise<string | null> {
+  const sb = getSupabaseAdmin();
+  if (!sb) return null;
+
+  if (memberId?.trim()) {
+    const { data } = await sb
+      .from("users")
+      .select("email,status")
+      .ilike("axon_member_id", memberId.trim())
+      .maybeSingle();
+    if (data?.email && data.status !== "removed") {
+      return String(data.email);
+    }
+  }
+
+  if (recipientName?.trim()) {
+    const { data } = await sb
+      .from("users")
+      .select("email,status")
+      .ilike("name", recipientName.trim())
+      .maybeSingle();
+    if (data?.email && data.status !== "removed") {
+      return String(data.email);
+    }
+  }
+
+  return null;
+}
+
 export async function issueCertificateRecord(input: {
   recipientName: string;
+  recipientEmail?: string;
   eventOrRole: string;
   memberId?: string;
   issueDate?: string;
   certCode?: string;
+  codePrefix?: "AXN-CERT" | "AXN-26";
   issuerAuthority?: string;
   type?: VerifiedCertificate["type"];
 }): Promise<VerifiedCertificate> {
   const sb = requireAdminClient();
   await ensureDatabaseSeeded();
 
-  const certCode =
-    input.certCode?.trim().toUpperCase() ||
-    `AXN-CERT-${Math.floor(1000 + Math.random() * 8999)}`;
+  let certCode = input.certCode?.trim().toUpperCase() || "";
+  if (!certCode) {
+    if (
+      input.codePrefix === "AXN-26" ||
+      input.type === "Leadership Appointment"
+    ) {
+      certCode = await allocateNextAxon26Code(sb, 400);
+    } else {
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        const candidate = `AXN-CERT-${Math.floor(1000 + Math.random() * 8999)}`;
+        const { data: dup } = await sb
+          .from("certificates")
+          .select("cert_code")
+          .eq("cert_code", candidate)
+          .maybeSingle();
+        if (!dup) {
+          certCode = candidate;
+          break;
+        }
+      }
+      if (!certCode) {
+        certCode = `AXN-CERT-${String(Date.now()).slice(-6)}`;
+      }
+    }
+  }
+
   const issueDate =
     input.issueDate?.trim() || new Date().toISOString().split("T")[0];
 
   let linkedMemberId = input.memberId?.trim() || undefined;
   let linkedUserId: string | null = null;
 
-  const { data: matchedUser } = await sb
-    .from("users")
-    .select("id,axon_member_id")
-    .ilike("name", input.recipientName.trim())
-    .maybeSingle();
+  let matchedUser: { id?: string; axon_member_id?: string | null } | null = null;
+  if (linkedMemberId) {
+    const res = await sb
+      .from("users")
+      .select("id,axon_member_id")
+      .ilike("axon_member_id", linkedMemberId)
+      .maybeSingle();
+    matchedUser = res.data;
+  }
+  if (!matchedUser && input.recipientEmail?.trim()) {
+    const res = await sb
+      .from("users")
+      .select("id,axon_member_id")
+      .ilike("email", input.recipientEmail.trim())
+      .maybeSingle();
+    matchedUser = res.data;
+  }
+  if (!matchedUser) {
+    const res = await sb
+      .from("users")
+      .select("id,axon_member_id")
+      .ilike("name", input.recipientName.trim())
+      .maybeSingle();
+    matchedUser = res.data;
+  }
 
-  if (matchedUser) {
+  if (matchedUser?.id) {
     linkedUserId = String(matchedUser.id);
     if (!linkedMemberId && matchedUser.axon_member_id) {
       linkedMemberId = String(matchedUser.axon_member_id);
@@ -2347,9 +2461,51 @@ export async function verifyCredentialQuery(query: string): Promise<{
   matches: VerifiedCertificate[];
   record: VerifiedCertificate | null;
 }> {
-  const sb = getSupabaseAdmin();
   const code = query.trim().toUpperCase();
-  if (!code || !sb) return { matches: [], record: null };
+  if (!code) return { matches: [], record: null };
+
+  const sb = getSupabaseAdmin();
+  if (!sb) {
+    const certMatches = CERTIFICATES_DATABASE.filter(
+      (c) =>
+        c.certCode.toUpperCase().includes(code) ||
+        (c.memberId || "").toUpperCase().includes(code) ||
+        c.recipientName.toUpperCase().includes(code)
+    );
+    if (certMatches.length > 0) {
+      certMatches.sort((a, b) =>
+        a.certCode.toUpperCase() === code
+          ? -1
+          : b.certCode.toUpperCase() === code
+          ? 1
+          : 0
+      );
+      return { matches: certMatches, record: certMatches[0] };
+    }
+    const staticMember = Object.values(MEMBERS_PORTFOLIOS).find(
+      (m) =>
+        m.rbacRole !== "PENDING_APPLICANT" &&
+        m.accountStatus !== "removed" &&
+        (m.memberId.toUpperCase().includes(code) ||
+          m.username.toUpperCase().includes(code) ||
+          m.name.toUpperCase().includes(code))
+    );
+    if (staticMember) {
+      const synthetic: VerifiedCertificate = {
+        certCode: staticMember.memberId,
+        recipientName: staticMember.name,
+        memberId: staticMember.memberId,
+        eventOrRole: `${staticMember.designation} — ${staticMember.wing}`,
+        issueDate: "2026-10-01",
+        issuerAuthority: `AXON Independent Organization (${staticMember.chapter})`,
+        status: "Active",
+        type: "Leadership Appointment",
+        hash: computeAuditHash(`${staticMember.memberId}:${staticMember.name}`),
+      };
+      return { matches: [synthetic], record: synthetic };
+    }
+    return { matches: [], record: null };
+  }
 
   await ensureDatabaseSeeded();
   const safeTerm = code.replace(/[,%()]/g, "");
@@ -2363,9 +2519,15 @@ export async function verifyCredentialQuery(query: string): Promise<{
     .limit(20);
 
   if (certRows && certRows.length > 0) {
-    const mapped = certRows.map((r) =>
-      mapCertRow(r as unknown as Record<string, unknown>)
-    );
+    const mapped = certRows
+      .map((r) => mapCertRow(r as unknown as Record<string, unknown>))
+      .sort((a, b) =>
+        a.certCode.toUpperCase() === code
+          ? -1
+          : b.certCode.toUpperCase() === code
+          ? 1
+          : 0
+      );
     return { matches: mapped, record: mapped[0] };
   }
 
@@ -2376,6 +2538,7 @@ export async function verifyCredentialQuery(query: string): Promise<{
       `axon_member_id.ilike.%${safeTerm}%,username.ilike.%${safeTerm}%,name.ilike.%${safeTerm}%`
     )
     .neq("role", "PENDING_APPLICANT")
+    .neq("status", "removed")
     .limit(1)
     .maybeSingle();
 
@@ -3114,18 +3277,21 @@ export async function upsertDirectorateRecord(
     `Lead projects, operational workflows, and mentorship under the ${cleanName} directorate.`;
 
   const members = await getAllSessionMembers();
-  const resolveName = (uname?: string) => {
+  const resolveName = (uname?: string, emptyLabel = "Unassigned") => {
     const clean = (uname || "").trim().toLowerCase();
-    if (!clean) return { name: "TBD", username: "" };
-    const found = members.find((m) => m.username.toLowerCase() === clean);
+    if (!clean) return { name: emptyLabel, username: "" };
+    const found = members.find(
+      (m) =>
+        m.username.toLowerCase() === clean && m.accountStatus !== "removed"
+    );
     return found
       ? { name: found.name, username: found.username }
-      : { name: clean, username: clean };
+      : { name: emptyLabel, username: "" };
   };
 
-  const lead = resolveName(input.leadUsername);
-  const coLead = resolveName(input.coLeadUsername);
-  const reportsTo = resolveName(input.reportsToUsername);
+  const lead = resolveName(input.leadUsername, "Unassigned");
+  const coLead = resolveName(input.coLeadUsername, "Unassigned");
+  const reportsTo = resolveName(input.reportsToUsername, "Executive Council");
 
   const { data, error } = await sb
     .from("wings")
@@ -3246,6 +3412,13 @@ export async function updateMemberGovernance(
 
   const nextDesignation = input.designation?.trim() || prevDesignation;
   const isRemoving = input.accountStatus === "removed";
+  const resolvedRole: PortalRole = isRemoving ? "PENDING_APPLICANT" : nextRole;
+  const resolvedWingId = isRemoving ? "" : nextWingId;
+  const resolvedWingName = isRemoving ? "Unassigned" : nextWingName;
+  const resolvedDesignation = isRemoving ? "Removed Member" : nextDesignation;
+  const resolvedCategory = isRemoving ? "Member" : nextCategory;
+  const resolvedReportsToName = isRemoving ? null : nextReportsToName;
+  const resolvedReportsToUsername = isRemoving ? null : nextReportsToUsername;
   const nextSupervised = isRemoving
     ? []
     : input.supervisedWings !== undefined
@@ -3253,25 +3426,26 @@ export async function updateMemberGovernance(
     : Array.isArray(current.supervised_wings)
     ? (current.supervised_wings as string[])
     : [];
-  const nextPerms =
-    input.featurePermissions !== undefined
-      ? {
-          ...((current.feature_permissions as Record<string, boolean>) || {}),
-          ...input.featurePermissions,
-        }
-      : (current.feature_permissions as Record<string, boolean>) || {};
+  const nextPerms = isRemoving
+    ? {}
+    : input.featurePermissions !== undefined
+    ? {
+        ...((current.feature_permissions as Record<string, boolean>) || {}),
+        ...input.featurePermissions,
+      }
+    : (current.feature_permissions as Record<string, boolean>) || {};
 
   const { data: updatedUser, error } = await sb
     .from("users")
     .update({
-      role: nextRole,
-      wing_id: nextWingId,
-      wing_name: nextWingName,
-      designation: nextDesignation,
-      category: nextCategory,
+      role: resolvedRole,
+      wing_id: resolvedWingId,
+      wing_name: resolvedWingName,
+      designation: resolvedDesignation,
+      category: resolvedCategory,
       supervised_wings: nextSupervised,
-      reports_to: nextReportsToName,
-      reports_to_username: nextReportsToUsername,
+      reports_to: resolvedReportsToName,
+      reports_to_username: resolvedReportsToUsername,
       feature_permissions: nextPerms,
       status:
         input.accountStatus ?? String(current.status || "approved"),
@@ -3285,25 +3459,37 @@ export async function updateMemberGovernance(
     throw new Error(error?.message || "Failed to update user governance.");
   }
 
-  // Update unlimited multi-wing assignments without single-slot restriction
+  // Update person-only leadership/assignment pointers WITHOUT ever deleting, deactivating, or hiding directorates
   if (isRemoving) {
     await Promise.all([
       sb.from("wing_assignments").delete().eq("username", cleanUser),
       sb
+        .from("member_profiles")
+        .update({ is_public: false })
+        .eq("user_id", String(current.id)),
+      sb
+        .from("users")
+        .update({ reports_to: null, reports_to_username: null })
+        .ilike("reports_to_username", cleanUser),
+      sb
         .from("wings")
-        .update({ lead: "TBD", lead_username: "" })
+        .update({ lead: "Unassigned", lead_username: "" })
         .ilike("lead_username", cleanUser),
       sb
         .from("wings")
-        .update({ co_lead: "TBD", co_lead_username: "" })
+        .update({ co_lead: "Unassigned", co_lead_username: "" })
         .ilike("co_lead_username", cleanUser),
+      sb
+        .from("wings")
+        .update({ reports_to: "Executive Council", reports_to_username: "" })
+        .ilike("reports_to_username", cleanUser),
     ]);
   } else {
     const validWingIds = new Set(allWings.map((w) => w.id));
     const assignedWingIds = Array.from(
       new Set(
         [
-          ...(wingObj ? [nextWingId] : []),
+          ...(wingObj ? [resolvedWingId] : []),
           ...nextSupervised.filter((w) => w && w !== "all" && validWingIds.has(w)),
         ].filter(Boolean)
       )
@@ -3330,10 +3516,63 @@ export async function updateMemberGovernance(
           wing_id: wId,
           user_id: String(current.id),
           username: cleanUser,
-          role_title: nextDesignation,
+          role_title: resolvedDesignation,
         })),
         { onConflict: "id" }
       );
+    }
+
+    // If member was demoted/unassigned from Director / Co-Director / Core Lead or moved to a different wing, clear stale wing pointers only (never archive/delete the wing)
+    const canHoldDirectorSeat =
+      resolvedRole === "DIRECTOR" || resolvedRole === "SUPER_ADMIN";
+    const canHoldCoDirectorSeat =
+      resolvedRole === "CO_DIRECTOR" || canHoldDirectorSeat;
+    const canHoldCoreSupervisor =
+      resolvedRole === "CORE_LEAD" || resolvedRole === "SUPER_ADMIN";
+
+    const pointerCleanups: PromiseLike<unknown>[] = [];
+    for (const w of allWings) {
+      const hasThisWing =
+        resolvedWingId === w.id ||
+        nextSupervised.includes("all") ||
+        nextSupervised.includes(w.id);
+
+      if (
+        w.leadUsername.toLowerCase() === cleanUser &&
+        (!canHoldDirectorSeat || !hasThisWing)
+      ) {
+        pointerCleanups.push(
+          sb
+            .from("wings")
+            .update({ lead: "Unassigned", lead_username: "" })
+            .eq("id", w.id)
+        );
+      }
+      if (
+        w.coLeadUsername.toLowerCase() === cleanUser &&
+        (!canHoldCoDirectorSeat || !hasThisWing)
+      ) {
+        pointerCleanups.push(
+          sb
+            .from("wings")
+            .update({ co_lead: "Unassigned", co_lead_username: "" })
+            .eq("id", w.id)
+        );
+      }
+      if (
+        w.reportsToUsername.toLowerCase() === cleanUser &&
+        !canHoldCoreSupervisor
+      ) {
+        pointerCleanups.push(
+          sb
+            .from("wings")
+            .update({ reports_to: "Executive Council", reports_to_username: "" })
+            .eq("id", w.id)
+        );
+      }
+    }
+    if (pointerCleanups.length > 0) {
+      await Promise.all(pointerCleanups);
     }
   }
 
@@ -3696,7 +3935,25 @@ export async function queryCertificates(opts: {
   const limit = Math.max(1, Math.min(50, opts.limit || 12));
   const sb = getSupabaseAdmin();
   if (!sb) {
-    return { items: [], total: 0, page: 1, limit, totalPages: 1 };
+    const cleanQ = (opts.q || "").trim().toLowerCase();
+    const cleanType = (opts.type || "all").trim().toLowerCase();
+    const cleanStatus = (opts.status || "all").trim().toLowerCase();
+    const filtered = CERTIFICATES_DATABASE.filter((c) => {
+      if (cleanType !== "all" && c.type.toLowerCase() !== cleanType) {
+        return false;
+      }
+      if (cleanStatus !== "all" && c.status.toLowerCase() !== cleanStatus) {
+        return false;
+      }
+      if (!cleanQ) return true;
+      return (
+        c.certCode.toLowerCase().includes(cleanQ) ||
+        c.recipientName.toLowerCase().includes(cleanQ) ||
+        (c.memberId || "").toLowerCase().includes(cleanQ) ||
+        c.eventOrRole.toLowerCase().includes(cleanQ)
+      );
+    });
+    return paginateItems(filtered, page, limit);
   }
   await ensureDatabaseSeeded();
 

@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowUpRight,
+  Award,
   Check,
   Copy,
   Download,
@@ -22,6 +23,7 @@ import {
   XBrandIcon,
 } from "@/components/BrandIcons";
 import ThemeToggle from "@/components/ThemeToggle";
+import { buildLinkedInUrlFromCertificate } from "@/lib/linkedin";
 import type {
   MemberPortfolioProfile,
   MemberPortfolioProject,
@@ -607,6 +609,90 @@ export default function PortfolioProfileClient({
             </div>
           </section>
         )}
+
+        {/* SECTION 5B: Verified Credentials & Certifications + Add to LinkedIn */}
+        {(() => {
+          const certsToRender =
+            profile.certificates && profile.certificates.length > 0
+              ? profile.certificates
+              : profile.memberId
+              ? [
+                  {
+                    certCode: profile.memberId,
+                    eventOrRole: `${profile.statusBadge}`,
+                    issueDate: "2026-10-01",
+                    type: "Leadership Appointment",
+                  },
+                ]
+              : [];
+          if (certsToRender.length === 0) return null;
+          return (
+            <section id="credentials" className="scroll-mt-24 space-y-6">
+              <div className="border-b border-[#E5E7EB] dark:border-[#1E2738] pb-4 flex items-end justify-between gap-4">
+                <div>
+                  <p className="font-mono text-[11px] uppercase tracking-widest text-[#64748B] dark:text-slate-400">
+                    Credentials &amp; Seals
+                  </p>
+                  <h2 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
+                    Verified{" "}
+                    <span className="font-serif italic font-normal">
+                      Certifications
+                    </span>
+                  </h2>
+                </div>
+                <span className="text-xs font-mono text-[#64748B] dark:text-slate-400">
+                  {certsToRender.length} active
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {certsToRender.map((cert) => (
+                  <div
+                    key={cert.certCode}
+                    className="p-5 rounded-2xl border border-[#E5E7EB] dark:border-[#1E2738] bg-white dark:bg-[#0D121D] flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
+                        <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 font-semibold">
+                          <Award className="w-3.5 h-3.5" />
+                          <span>{cert.type}</span>
+                        </span>
+                        <span className="text-[#475569] dark:text-slate-400">
+                          {cert.issueDate}
+                        </span>
+                      </div>
+                      <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
+                        {cert.eventOrRole}
+                      </h3>
+                      <div className="text-xs font-mono text-[#0284C7] dark:text-cyan-axon">
+                        ID: {cert.certCode}
+                      </div>
+                    </div>
+
+                    <div className="no-print flex flex-wrap items-center gap-2 pt-2 border-t border-[#E5E7EB] dark:border-[#1E2738]">
+                      <a
+                        href={buildLinkedInUrlFromCertificate(cert)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0A66C2] text-white text-xs font-medium hover:opacity-90 transition-opacity"
+                      >
+                        <LinkedInIcon className="w-3.5 h-3.5" />
+                        <span>Add to LinkedIn</span>
+                      </a>
+                      <Link
+                        href={`/verify?code=${encodeURIComponent(cert.certCode)}`}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#D1D5DB] dark:border-[#334155] text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC] hover:border-[#0F172A] dark:hover:border-cyan-axon transition-colors"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span>Verify Seal</span>
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* SECTION 6: Contact CTA Card & Minimal Footer */}
         <section id="contact" className="scroll-mt-24 space-y-10">

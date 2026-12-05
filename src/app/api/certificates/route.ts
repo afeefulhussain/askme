@@ -7,11 +7,16 @@ import {
 } from "@/lib/auth";
 import {
   appendAuditLog,
+  findCertificateRecipientEmail,
   issueCertificateRecord,
   queryCertificates,
   toggleCertificateStatus,
   updateCertificateRecord,
 } from "@/lib/db";
+import {
+  sendCertificateIssuedEmail,
+  type EmailSendResult,
+} from "@/lib/email";
 import { getAuthenticatedContext } from "@/lib/sessionContext";
 import {
   certificateCreateSchema,
@@ -92,10 +97,12 @@ export async function POST(req: NextRequest) {
     const d = parsed.data;
     const certificate = await issueCertificateRecord({
       recipientName: d.recipientName,
+      recipientEmail: d.recipientEmail || undefined,
       eventOrRole: d.eventOrRole,
       memberId: d.memberId,
       issueDate: d.issueDate,
       certCode: d.certCode,
+      codePrefix: d.codePrefix,
       issuerAuthority: isSuperAdmin(session.rbacRole)
         ? "AXON Executive Council & IMAC Directorate"
         : "AXON Technical Directorate & Executive Council",
@@ -109,7 +116,37 @@ export async function POST(req: NextRequest) {
       `${certificate.certCode} -> ${certificate.recipientName}`
     );
 
-    return NextResponse.json({ certificate }, { status: 201 });
+    let emailStatus: EmailSendResult | undefined;
+    const resolvedEmail =
+      d.recipientEmail?.trim() ||
+      (await findCertificateRecipientEmail(
+        certificate.memberId,
+        certificate.recipientName
+      ).catch(() => null));
+
+    if (resolvedEmail) {
+      try {
+        emailStatus = await sendCertificateIssuedEmail({
+          email: resolvedEmail,
+          recipientName: certificate.recipientName,
+          certCode: certificate.certCode,
+          eventOrRole: certificate.eventOrRole,
+          issueDate: certificate.issueDate,
+          type: certificate.type,
+          issuerAuthority: certificate.issuerAuthority,
+        });
+      } catch (emailErr) {
+        console.error("[AXON CERT EMAIL ERROR]", emailErr);
+        emailStatus = {
+          sent: false,
+          provider: "resend",
+          error:
+            emailErr instanceof Error ? emailErr.message : "Email dispatch failed",
+        };
+      }
+    }
+
+    return NextResponse.json({ certificate, emailStatus }, { status: 201 });
   } catch (err) {
     return handleApiError(err, "Failed to issue certificate.");
   }
