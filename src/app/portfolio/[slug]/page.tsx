@@ -2,11 +2,17 @@ import React from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import {
+  CERTIFICATES_DATABASE,
   INITIAL_ENDORSEMENTS,
   MEMBERS_PORTFOLIOS,
   PROJECTS,
 } from "@/data/axonData";
-import { getEndorsements, getMemberByUsername, queryProjects } from "@/lib/db";
+import {
+  getEndorsements,
+  getMemberByUsername,
+  queryCertificates,
+  queryProjects,
+} from "@/lib/db";
 import { sanitizePublicMember } from "@/lib/rbac";
 import {
   DEMO_PORTFOLIO_PROFILE,
@@ -78,31 +84,54 @@ export default async function DynamicPortfolioPage({ params }: PageProps) {
 
   const safeMember = sanitizePublicMember(memberRaw);
 
-  const [projectsItems, memberEndorsements] = isSupabaseConfigured()
-    ? await Promise.all([
-        queryProjects({
-          includeUnapproved: false,
-          username: safeMember.username,
-          limit: 20,
-        })
-          .then((res) => res.items)
-          .catch(() => []),
-        getEndorsements(safeMember.username).catch(() => []),
-      ])
-    : [
-        PROJECTS.filter(
-          (p) =>
-            p.status === "Verified & Active" &&
-            p.author.username.toLowerCase() === safeMember.username.toLowerCase()
-        ),
-        INITIAL_ENDORSEMENTS.filter(
-          (e) =>
-            e.recipientUsername.toLowerCase() ===
-            safeMember.username.toLowerCase()
-        ),
-      ];
+  const [projectsItems, memberEndorsements, memberCertificates] =
+    isSupabaseConfigured()
+      ? await Promise.all([
+          queryProjects({
+            includeUnapproved: false,
+            username: safeMember.username,
+            limit: 20,
+          })
+            .then((res) => res.items)
+            .catch(() => []),
+          getEndorsements(safeMember.username).catch(() => []),
+          queryCertificates({
+            q: safeMember.memberId || safeMember.name,
+            limit: 20,
+          })
+            .then((res) =>
+              res.items.filter(
+                (c) =>
+                  c.status === "Active" &&
+                  (c.memberId === safeMember.memberId ||
+                    c.recipientName.toLowerCase() ===
+                      safeMember.name.toLowerCase())
+              )
+            )
+            .catch(() => []),
+        ])
+      : [
+          PROJECTS.filter(
+            (p) =>
+              p.status === "Verified & Active" &&
+              p.author.username.toLowerCase() ===
+                safeMember.username.toLowerCase()
+          ),
+          INITIAL_ENDORSEMENTS.filter(
+            (e) =>
+              e.recipientUsername.toLowerCase() ===
+              safeMember.username.toLowerCase()
+          ),
+          CERTIFICATES_DATABASE.filter(
+            (c) =>
+              c.status === "Active" &&
+              (c.memberId === safeMember.memberId ||
+                c.recipientName.toLowerCase() ===
+                  safeMember.name.toLowerCase())
+          ),
+        ];
 
-  const profile = toMemberPortfolioProfile(
+  const baseProfile = toMemberPortfolioProfile(
     {
       ...memberRaw,
       ...safeMember,
@@ -114,6 +143,16 @@ export default async function DynamicPortfolioPage({ params }: PageProps) {
     projectsItems,
     memberEndorsements
   );
+
+  const profile = {
+    ...baseProfile,
+    certificates: memberCertificates.map((c) => ({
+      certCode: c.certCode,
+      eventOrRole: c.eventOrRole,
+      issueDate: c.issueDate,
+      type: c.type,
+    })),
+  };
 
   return <PortfolioProfileClient profile={profile} />;
 }

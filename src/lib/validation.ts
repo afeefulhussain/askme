@@ -35,17 +35,19 @@ export const applicationSchema = z.object({
   rollNumber: z
     .string()
     .trim()
-    .min(2, "University roll number is required.")
+    .min(2, "Roll number or student ID is required.")
     .max(40),
-  department: z
-    .string()
-    .trim()
-    .min(2, "Academic department is required.")
-    .max(120),
+  whatsappNumber: z.string().trim().max(40).optional().default(""),
+  department: z.string().trim().max(120).optional().default(""),
+  semesterOrRole: z.string().trim().max(120).optional().default(""),
+  experienceLevel: z.string().trim().max(160).optional().default(""),
+  skillDomains: z.array(z.string().trim().max(80)).max(20).optional().default([]),
+  chapterNote: z.string().trim().max(1200).optional().default(""),
+  declarationAccepted: z.boolean().optional().default(true),
   university: z
     .string()
     .trim()
-    .min(2, "University / chapter is required.")
+    .min(2, "Institution / organization is required.")
     .max(120),
   roleType: z.string().trim().min(2).max(100),
   preferredWing: z.string().trim().min(2).max(60),
@@ -56,7 +58,7 @@ export const applicationSchema = z.object({
   statement: z
     .string()
     .trim()
-    .min(10, "Technical bio / statement must be at least 10 characters.")
+    .min(10, "Background and motivation must be at least 10 characters.")
     .max(2000),
   password: z
     .string()
@@ -147,6 +149,7 @@ export const eventCreateSchema = z.object({
   posterImage: z.string().trim().max(500).optional(),
   galleryUrls: z.array(z.string().trim().max(500)).max(12).optional().default([]),
   externalRegistrationUrl: z.string().trim().max(400).optional(),
+  registrationOpen: z.boolean().optional().default(true),
   speakerName: z.string().trim().min(2).max(120),
   speakerTitle: z.string().trim().min(2).max(120),
   speakerOrg: z.string().trim().min(2).max(120),
@@ -164,15 +167,18 @@ export const eventCreateSchema = z.object({
 });
 
 export const eventModerationSchema = z.object({
-  id: z.string().trim().min(1),
-  status: z.enum([
-    "Scheduled",
-    "Registrations Open",
-    "Completed",
-    "Cancelled",
-    "Archived",
-    "Rejected",
-  ]),
+  id: z.string().trim().min(1).optional(),
+  status: z
+    .enum([
+      "Scheduled",
+      "Registrations Open",
+      "Completed",
+      "Cancelled",
+      "Archived",
+      "Rejected",
+    ])
+    .optional(),
+  registrationOpen: z.boolean().optional(),
 });
 
 export const certificateUpdateSchema = z.object({
@@ -325,6 +331,8 @@ export const featurePermissionsPatchSchema = z.object({
   can_issue_certificates: z.boolean().optional(),
   can_manage_events: z.boolean().optional(),
   can_moderate_content: z.boolean().optional(),
+  can_manage_blogs: z.boolean().optional(),
+  can_manage_projects: z.boolean().optional(),
   can_view_finance: z.boolean().optional(),
 });
 

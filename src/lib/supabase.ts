@@ -146,12 +146,18 @@ export const DB_PROJECTIONS = {
   BLOG:
     "id,slug,author_id,author,wing_id,title,summary,content_mdx,tags,read_time,published_at,status",
   EVENT:
+    "id,slug,title,category,event_date,event_time,location,is_virtual,wing_id,capacity,attendee_count,submitted_by,poster_image,gallery_urls,external_registration_url,schedule,speaker,description,curriculum,registration_url,registration_open,status",
+  EVENT_BASE:
     "id,slug,title,category,event_date,event_time,location,is_virtual,wing_id,capacity,attendee_count,submitted_by,poster_image,gallery_urls,external_registration_url,schedule,speaker,description,curriculum,registration_url,status",
   EVENT_RSVP:
     "id,event_slug,event_title,name,email,university,member_id,created_at",
   APPLICATION:
+    "id,application_code,name,email,roll_number,whatsapp_number,department,semester_or_role,experience_level,skill_domains,chapter_note,declaration_accepted,university,role_type,preferred_wing,github_username,linkedin,avatar_url,skills_input,statement,status,assigned_role,generated_member_id,generated_username,interview_date,interview_start_time,interview_end_time,interview_venue,interviewer_name,interview_notes,interview_invite_sent_at,submitted_at,created_at,reviewed_at",
+  APPLICATION_BASE:
     "id,application_code,name,email,roll_number,department,university,role_type,preferred_wing,github_username,linkedin,avatar_url,skills_input,statement,status,assigned_role,generated_member_id,generated_username,interview_date,interview_start_time,interview_end_time,interview_venue,interviewer_name,interview_notes,interview_invite_sent_at,submitted_at,reviewed_at",
   APPLICATION_WITH_AUTH:
+    "id,application_code,password_hash,name,email,roll_number,whatsapp_number,department,semester_or_role,experience_level,skill_domains,chapter_note,declaration_accepted,university,role_type,preferred_wing,github_username,linkedin,avatar_url,skills_input,statement,status,assigned_role,generated_member_id,generated_username,interview_date,interview_start_time,interview_end_time,interview_venue,interviewer_name,interview_notes,interview_invite_sent_at,submitted_at,created_at,reviewed_at",
+  APPLICATION_WITH_AUTH_BASE:
     "id,application_code,password_hash,name,email,roll_number,department,university,role_type,preferred_wing,github_username,linkedin,avatar_url,skills_input,statement,status,assigned_role,generated_member_id,generated_username,interview_date,interview_start_time,interview_end_time,interview_venue,interviewer_name,interview_notes,interview_invite_sent_at,submitted_at,reviewed_at",
   ENDORSEMENT:
     "id,recipient_username,director_name,director_role,wing_id,badge_title,note,awarded_at",

@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
+import { getEventRegistrationState } from "@/lib/eventsHelper";
 import type { AxonEvent } from "@/lib/types";
 
 interface EventsDirectoryClientProps {
@@ -166,22 +167,33 @@ export default function EventsDirectoryClient({
                 )}
 
                 <div className="p-6 sm:p-8 pb-4">
-                  <div className="flex items-center justify-between font-mono text-xs mb-4">
-                    <span
-                      className={`px-2.5 py-0.5 rounded border text-[11px] font-semibold ${
-                        evt.status === "Registrations Open"
-                          ? "bg-circuit-green/15 text-circuit-green border-circuit-green/40"
-                          : evt.status === "Cancelled" || evt.status === "Rejected"
-                          ? "bg-red-500/15 text-red-500 border-red-500/40"
-                          : evt.status === "Completed" || evt.status === "Archived"
-                          ? "bg-void-subtle text-ink-muted border-void-border"
-                          : "bg-cyan-axon/15 text-cyan-axon border-cyan-axon/35"
-                      }`}
-                    >
-                      {evt.status.toUpperCase()}
-                    </span>
-                    <span className="text-ink-muted">{evt.category}</span>
-                  </div>
+                  {(() => {
+                    const regState = getEventRegistrationState(evt);
+                    const badgeLabel =
+                      regState.closed && evt.status === "Registrations Open"
+                        ? "REGISTRATIONS CLOSED"
+                        : evt.status.toUpperCase();
+                    return (
+                      <div className="flex items-center justify-between font-mono text-xs mb-4">
+                        <span
+                          className={`px-2.5 py-0.5 rounded border text-[11px] font-semibold ${
+                            regState.closed ||
+                            evt.status === "Cancelled" ||
+                            evt.status === "Rejected"
+                              ? "bg-red-500/15 text-red-500 border-red-500/40"
+                              : evt.status === "Registrations Open"
+                              ? "bg-circuit-green/15 text-circuit-green border-circuit-green/40"
+                              : evt.status === "Completed" || evt.status === "Archived"
+                              ? "bg-void-subtle text-ink-muted border-void-border"
+                              : "bg-cyan-axon/15 text-cyan-axon border-cyan-axon/35"
+                          }`}
+                        >
+                          {badgeLabel}
+                        </span>
+                        <span className="text-ink-muted">{evt.category}</span>
+                      </div>
+                    );
+                  })()}
 
                   <h2 className="font-serif text-2xl font-bold text-ink mb-3 hover:text-cyan-axon transition-colors">
                     <Link href={`/events/${evt.slug}`}>{evt.title}</Link>

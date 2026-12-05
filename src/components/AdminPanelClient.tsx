@@ -59,6 +59,9 @@ import {
   canApproveEventsAndContent,
   canCreateEventProposal,
   canEndorseMembers,
+  canManageBlogs,
+  canManageEvents,
+  canManageProjects,
   canOpenInterviewDesk,
   canResetPasswords,
   canUploadCertificateCsv,
@@ -142,6 +145,19 @@ export default function AdminPanelClient({
     sessionUser.rbacRole,
     userPermissions
   );
+  const canManageEventsFlag = canManageEvents(
+    sessionUser.rbacRole,
+    userPermissions
+  );
+  const canManageBlogsFlag = canManageBlogs(
+    sessionUser.rbacRole,
+    userPermissions
+  );
+  const canManageProjectsFlag = canManageProjects(
+    sessionUser.rbacRole,
+    userPermissions
+  );
+  const canManageContentFlag = canManageBlogsFlag || canManageProjectsFlag;
   const canProposeEvent = canCreateEventProposal(
     sessionUser.rbacRole,
     userPermissions
@@ -166,12 +182,14 @@ export default function AdminPanelClient({
       ? "applications"
       : canUploadCsv
       ? "certificates"
-      : canProposeEvent
+      : canManageEventsFlag
       ? "events"
-      : canApproveAll
+      : canManageContentFlag
       ? "moderation"
       : canAssignTasks || initialTasks.length > 0
       ? "tasks"
+      : canEndorseMembers(sessionUser.rbacRole)
+      ? "endorsements"
       : "wings";
   const [activeTab, setActiveTab] = useState<AdminTab>(defaultTab);
 
@@ -216,6 +234,7 @@ export default function AdminPanelClient({
   const [evtCurriculum, setEvtCurriculum] = useState(
     "Session Foundations & Live Walkthrough\nHands-on Implementation & Q&A"
   );
+  const [evtRegistrationOpen, setEvtRegistrationOpen] = useState(true);
   const [evtNotice, setEvtNotice] = useState<string | null>(null);
   const [evtError, setEvtError] = useState<string | null>(null);
 
@@ -420,17 +439,24 @@ export default function AdminPanelClient({
           application: MembershipApplication;
           emailStatus?: { sent?: boolean; provider?: string; error?: string };
         };
-        setApplications(
-          applications.map((a) => (a.id === id ? data.application : a))
-        );
-        if (decision === "Approved" && data.application.generatedMemberId) {
-          const emailNote = data.emailStatus?.sent
-            ? `Welcome email ("Now You Are a Member") sent to ${data.application.email}.`
-            : `Welcome email status: ${data.emailStatus?.error || data.emailStatus?.provider || "queued"}.`;
+        if (decision === "Rejected") {
+          setApplications((prev) => prev.filter((a) => a.id !== id));
           setOnboardingNotice(
-            `Approved ${data.application.name}: Assigned Member ID ${data.application.generatedMemberId}, editorial portfolio /portfolio/${data.application.generatedUsername}. ${emailNote}`
+            `Application for ${data.application.name} was rejected and removed from the queue.`
           );
-          void refreshJobs();
+        } else {
+          setApplications(
+            applications.map((a) => (a.id === id ? data.application : a))
+          );
+          if (data.application.generatedMemberId) {
+            const emailNote = data.emailStatus?.sent
+              ? `Welcome email ("Now You Are a Member") sent to ${data.application.email}.`
+              : `Welcome email status: ${data.emailStatus?.error || data.emailStatus?.provider || "queued"}.`;
+            setOnboardingNotice(
+              `Approved ${data.application.name}: Assigned Member ID ${data.application.generatedMemberId}, editorial portfolio /portfolio/${data.application.generatedUsername}. ${emailNote}`
+            );
+            void refreshJobs();
+          }
         }
       }
     } finally {
@@ -524,6 +550,7 @@ export default function AdminPanelClient({
             curriculumLines.length > 0
               ? curriculumLines
               : ["Core Workshop Track"],
+          registrationOpen: evtRegistrationOpen,
         }),
       });
       const data = (await res.json()) as { event?: AxonEvent; error?: string };
@@ -535,6 +562,7 @@ export default function AdminPanelClient({
       setEvtTitle("");
       setEvtDescription("");
       setEvtGalleryUrls("");
+      setEvtRegistrationOpen(true);
       setEvtNotice(
         `Event "${data.event.title}" logged as "${data.event.status}". Super Admin approval publishes /events/${data.event.slug} and triggers the live visitor banner.`
       );
@@ -547,16 +575,30 @@ export default function AdminPanelClient({
     id: string,
     status: "Registrations Open" | "Cancelled" | "Archived" | "Rejected"
   ) => {
-    const res = await fetch("/api/events", {
+    const res = await fetch(`/api/events/${encodeURIComponent(id)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, status }),
+      body: JSON.stringify({ status }),
     });
     if (res.ok) {
       const data = (await res.json()) as { event: AxonEvent };
       setEvents(events.map((evt) => (evt.id === id ? data.event : evt)));
       window.dispatchEvent(new Event("axon-events-changed"));
       void refreshJobs();
+    }
+  };
+
+  const handleToggleEventRegistration = async (evt: AxonEvent) => {
+    const currentlyOpen = evt.registrationOpen !== false;
+    const res = await fetch(`/api/events/${encodeURIComponent(evt.id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ registrationOpen: !currentlyOpen }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { event: AxonEvent };
+      setEvents(events.map((row) => (row.id === evt.id ? data.event : row)));
+      window.dispatchEvent(new Event("axon-events-changed"));
     }
   };
 
@@ -955,7 +997,7 @@ export default function AdminPanelClient({
           },
         ]
       : []),
-    ...(sessionUser.rbacRole !== "CORE_AUDITOR" && (canProposeEvent || isSuper)
+    ...(sessionUser.rbacRole !== "CORE_AUDITOR" && canManageEventsFlag
       ? [
           {
             id: "events" as const,
@@ -973,8 +1015,7 @@ export default function AdminPanelClient({
           },
         ]
       : []),
-    ...(sessionUser.rbacRole !== "CORE_AUDITOR" &&
-    (canApproveAll || canAccessAdmin(sessionUser.rbacRole))
+    ...(sessionUser.rbacRole !== "CORE_AUDITOR" && canManageContentFlag
       ? [
           {
             id: "moderation" as const,
@@ -988,7 +1029,7 @@ export default function AdminPanelClient({
       ? [
           {
             id: "tasks" as const,
-            label: `Task Board (${tasks.length})`,
+            label: canAssignTasks ? `Task Board (${tasks.length})` : "My Tasks",
             icon: ClipboardList,
           },
         ]
@@ -1055,7 +1096,9 @@ export default function AdminPanelClient({
                 ? "Independent Audit Line (Budgets, Sponsorships & Logs)"
                 : sessionUser.rbacRole === "ADVISOR"
                 ? "Faculty Patron Overview"
-                : `${sessionUser.wing} Directorate (${assignableTargets.length} team)`}
+                : canAssignTasks
+                ? `${sessionUser.wing} Directorate (${assignableTargets.length} team)`
+                : `${sessionUser.wing} Directorate`}
             </span>
           </p>
         </div>
@@ -1113,6 +1156,10 @@ export default function AdminPanelClient({
                 prev.map((a) => (a.id === updated.id ? updated : a))
               )
             }
+            onApplicationRemoved={(removedId) =>
+              setApplications((prev) => prev.filter((a) => a.id !== removedId))
+            }
+            onApplicationsReplaced={setApplications}
             onTaskCreated={(newTask) => setTasks((prev) => [newTask, ...prev])}
           />
 
@@ -1590,6 +1637,18 @@ export default function AdminPanelClient({
                 />
               </div>
 
+              <label className="flex items-center gap-2.5 p-2.5 rounded bg-void-400 border border-void-border cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={evtRegistrationOpen}
+                  onChange={(e) => setEvtRegistrationOpen(e.target.checked)}
+                  className="accent-cyan-axon"
+                />
+                <span className="text-ink text-[11px]">
+                  Open Registrations Upon Approval (uncheck to show &ldquo;Registrations Closed&rdquo;)
+                </span>
+              </label>
+
               <button
                 type="submit"
                 className="w-full py-2.5 bg-cyan-axon text-white dark:text-[#07090E] font-bold uppercase rounded hover:opacity-90"
@@ -1605,81 +1664,106 @@ export default function AdminPanelClient({
             <div className="text-ink font-semibold uppercase text-[11px]">
               Events &amp; Proposals ({events.length})
             </div>
-            {events.map((evt) => (
-              <div
-                key={evt.id}
-                className="p-4 rounded-xl bg-void-card border border-void-border flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <span
-                      className={`px-2 py-0.5 rounded font-bold text-[10px] ${
-                        evt.status === "Pending Approval"
-                          ? "bg-amber-500/20 text-amber-600 dark:text-amber-400"
-                          : evt.status === "Rejected"
-                          ? "bg-red-500/20 text-red-500"
-                          : "bg-circuit-green/20 text-circuit-green"
-                      }`}
-                    >
-                      {evt.status.toUpperCase()}
-                    </span>
-                    <span className="text-ink-muted">{evt.date}</span>
-                    <span className="text-cyan-axon">({evt.wingId})</span>
+            {events.map((evt) => {
+              const isRegOpen = evt.registrationOpen !== false;
+              return (
+                <div
+                  key={evt.id}
+                  className="p-4 rounded-xl bg-void-card border border-void-border flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
+                      <span
+                        className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                          evt.status === "Pending Approval"
+                            ? "bg-amber-500/20 text-amber-600 dark:text-amber-400"
+                            : evt.status === "Rejected" || evt.status === "Cancelled"
+                            ? "bg-red-500/20 text-red-500"
+                            : "bg-circuit-green/20 text-circuit-green"
+                        }`}
+                      >
+                        {evt.status.toUpperCase()}
+                      </span>
+                      {!isRegOpen && (
+                        <span className="px-2 py-0.5 rounded font-bold text-[10px] bg-red-500/15 text-red-500 border border-red-500/30">
+                          REGISTRATIONS CLOSED
+                        </span>
+                      )}
+                      <span className="text-ink-muted">{evt.date}</span>
+                      <span className="text-cyan-axon">({evt.wingId})</span>
+                    </div>
+                    <div className="font-serif text-base font-bold text-ink font-sans">
+                      {evt.title}
+                    </div>
+                    <div className="text-[11px] text-ink-muted">
+                      Proposed by {evt.submittedBy} • {evt.attendeeCount} attendees
+                    </div>
                   </div>
-                  <div className="font-serif text-base font-bold text-ink font-sans">
-                    {evt.title}
-                  </div>
-                  <div className="text-[11px] text-ink-muted">
-                    Proposed by {evt.submittedBy} • {evt.attendeeCount} attendees
-                  </div>
-                </div>
 
-                {canApproveAll && evt.status === "Pending Approval" && (
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleModerateEvent(evt.id, "Registrations Open")
-                      }
-                      className="px-3 py-1.5 bg-circuit-green text-white dark:text-[#07090E] font-bold uppercase rounded text-[10px]"
-                    >
-                      Approve &amp; Publish
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleModerateEvent(evt.id, "Rejected")}
-                      className="px-3 py-1.5 bg-void-subtle border border-void-border text-red-500 rounded text-[10px]"
-                    >
-                      Reject
-                    </button>
-                  </div>
-                )}
-                {canApproveAll &&
-                  evt.status !== "Pending Approval" &&
-                  evt.status !== "Archived" && (
-                    <div className="flex items-center gap-2 shrink-0">
-                      {evt.status !== "Cancelled" && (
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {canManageEventsFlag &&
+                      evt.status !== "Rejected" &&
+                      evt.status !== "Archived" && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleEventRegistration(evt)}
+                          className={`px-3 py-1.5 rounded text-[10px] uppercase font-bold border transition-colors ${
+                            isRegOpen
+                              ? "bg-void-subtle border-amber-500/40 text-amber-500 hover:bg-amber-500/10"
+                              : "bg-circuit-green/15 border-circuit-green/40 text-circuit-green hover:bg-circuit-green/25"
+                          }`}
+                        >
+                          {isRegOpen ? "Close Registration" : "Open Registration"}
+                        </button>
+                      )}
+                    {canApproveAll && evt.status === "Pending Approval" && (
+                      <>
                         <button
                           type="button"
                           onClick={() =>
-                            handleModerateEvent(evt.id, "Cancelled")
+                            handleModerateEvent(evt.id, "Registrations Open")
                           }
-                          className="px-3 py-1.5 bg-void-subtle border border-void-border text-amber-500 hover:border-amber-500 rounded text-[10px] uppercase font-bold"
+                          className="px-3 py-1.5 bg-circuit-green text-white dark:text-[#07090E] font-bold uppercase rounded text-[10px]"
                         >
-                          Cancel
+                          Approve &amp; Publish
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => handleModerateEvent(evt.id, "Rejected")}
+                          className="px-3 py-1.5 bg-void-subtle border border-void-border text-red-500 rounded text-[10px]"
+                        >
+                          Reject
+                        </button>
+                      </>
+                    )}
+                    {canApproveAll &&
+                      evt.status !== "Pending Approval" &&
+                      evt.status !== "Archived" && (
+                        <>
+                          {evt.status !== "Cancelled" && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleModerateEvent(evt.id, "Cancelled")
+                              }
+                              className="px-3 py-1.5 bg-void-subtle border border-void-border text-amber-500 hover:border-amber-500 rounded text-[10px] uppercase font-bold"
+                            >
+                              Cancel
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleModerateEvent(evt.id, "Archived")}
+                            className="px-3 py-1.5 bg-void-subtle border border-void-border text-slate-600 dark:text-slate-300 hover:border-cyan-axon rounded text-[10px] uppercase font-bold"
+                          >
+                            Archive
+                          </button>
+                        </>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => handleModerateEvent(evt.id, "Archived")}
-                        className="px-3 py-1.5 bg-void-subtle border border-void-border text-slate-600 dark:text-slate-300 hover:border-cyan-axon rounded text-[10px] uppercase font-bold"
-                      >
-                        Archive
-                      </button>
-                    </div>
-                  )}
-              </div>
-            ))}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -2039,33 +2123,37 @@ export default function AdminPanelClient({
       )}
 
       {/* Tab: Projects & Blogs Moderation */}
-      {activeTab === "moderation" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          <div className="space-y-4">
-            <h2 className="font-serif text-xl font-bold text-ink font-sans">
-              Member Projects ({projects.length})
-            </h2>
-            {projects.map((p) => (
-              <div
-                key={p.id}
-                className="p-4 rounded-xl bg-void-card border border-void-border space-y-2"
-              >
-                <div className="flex items-center justify-between">
-                  <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                      p.status === "Verified & Active"
-                        ? "bg-circuit-green/20 text-circuit-green"
-                        : "bg-amber-500/20 text-amber-600 dark:text-amber-400"
-                    }`}
-                  >
-                    {p.status}
-                  </span>
-                  <span className="text-ink-muted">{p.author.name}</span>
-                </div>
-                <div className="font-serif font-bold text-ink text-base font-sans">
-                  {p.title}
-                </div>
-                {canApproveAll ? (
+      {activeTab === "moderation" && canManageContentFlag && (
+        <div
+          className={`grid grid-cols-1 ${
+            canManageProjectsFlag && canManageBlogsFlag ? "lg:grid-cols-2" : ""
+          } gap-8`}
+        >
+          {canManageProjectsFlag && (
+            <div className="space-y-4">
+              <h2 className="font-serif text-xl font-bold text-ink font-sans">
+                Member Projects ({projects.length})
+              </h2>
+              {projects.map((p) => (
+                <div
+                  key={p.id}
+                  className="p-4 rounded-xl bg-void-card border border-void-border space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        p.status === "Verified & Active"
+                          ? "bg-circuit-green/20 text-circuit-green"
+                          : "bg-amber-500/20 text-amber-600 dark:text-amber-400"
+                      }`}
+                    >
+                      {p.status}
+                    </span>
+                    <span className="text-ink-muted">{p.author.name}</span>
+                  </div>
+                  <div className="font-serif font-bold text-ink text-base font-sans">
+                    {p.title}
+                  </div>
                   <div className="flex gap-2 pt-2">
                     <button
                       type="button"
@@ -2084,40 +2172,36 @@ export default function AdminPanelClient({
                       Reject
                     </button>
                   </div>
-                ) : (
-                  <div className="text-[10px] text-ink-muted pt-1">
-                    Super Admin approval required before public showcase.
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+                </div>
+              ))}
+            </div>
+          )}
 
-          <div className="space-y-4">
-            <h2 className="font-serif text-xl font-bold text-ink font-sans">
-              Member Blog Posts ({blogs.length})
-            </h2>
-            {blogs.map((b) => (
-              <div
-                key={b.id}
-                className="p-4 rounded-xl bg-void-card border border-void-border space-y-2"
-              >
-                <div className="flex items-center justify-between">
-                  <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                      b.status === "Published"
-                        ? "bg-circuit-green/20 text-circuit-green"
-                        : "bg-amber-500/20 text-amber-600 dark:text-amber-400"
-                    }`}
-                  >
-                    {b.status}
-                  </span>
-                  <span className="text-ink-muted">{b.author.name}</span>
-                </div>
-                <div className="font-serif font-bold text-ink text-base font-sans">
-                  {b.title}
-                </div>
-                {canApproveAll ? (
+          {canManageBlogsFlag && (
+            <div className="space-y-4">
+              <h2 className="font-serif text-xl font-bold text-ink font-sans">
+                Member Blog Posts ({blogs.length})
+              </h2>
+              {blogs.map((b) => (
+                <div
+                  key={b.id}
+                  className="p-4 rounded-xl bg-void-card border border-void-border space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        b.status === "Published"
+                          ? "bg-circuit-green/20 text-circuit-green"
+                          : "bg-amber-500/20 text-amber-600 dark:text-amber-400"
+                      }`}
+                    >
+                      {b.status}
+                    </span>
+                    <span className="text-ink-muted">{b.author.name}</span>
+                  </div>
+                  <div className="font-serif font-bold text-ink text-base font-sans">
+                    {b.title}
+                  </div>
                   <div className="flex gap-2 pt-2">
                     <button
                       type="button"
@@ -2134,14 +2218,10 @@ export default function AdminPanelClient({
                       Reject
                     </button>
                   </div>
-                ) : (
-                  <div className="text-[10px] text-ink-muted pt-1">
-                    Super Admin approval required before public listing.
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

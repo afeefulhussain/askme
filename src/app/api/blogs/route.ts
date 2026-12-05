@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleApiError } from "@/lib/apiResponse";
 import {
-  canApproveEventsAndContent,
-  canOpenAdminWorkspace,
+  canManageBlogs,
   canWriteBlogs,
 } from "@/lib/auth";
 import {
@@ -33,11 +32,16 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    if (
-      scope === "all" &&
-      ctx &&
-      canOpenAdminWorkspace(ctx.member.rbacRole, ctx.permissions)
-    ) {
+    if (scope === "all") {
+      if (!ctx || !canManageBlogs(ctx.member.rbacRole, ctx.permissions)) {
+        return NextResponse.json(
+          {
+            error:
+              "Forbidden: Blog management permission is required to view all blog submissions.",
+          },
+          { status: 403 }
+        );
+      }
       return NextResponse.json({ blogs: all.items });
     }
 
@@ -106,12 +110,12 @@ export async function PATCH(req: NextRequest) {
     const ctx = await getAuthenticatedContext();
     if (
       !ctx ||
-      !canApproveEventsAndContent(ctx.member.rbacRole, ctx.permissions)
+      !canManageBlogs(ctx.member.rbacRole, ctx.permissions)
     ) {
       return NextResponse.json(
         {
           error:
-            "Access Denied: Content moderation permission is required to approve or reject articles.",
+            "Access Denied: Blog management permission is required to approve or reject articles.",
         },
         { status: 403 }
       );

@@ -8,6 +8,7 @@ import {
   Check,
   Copy,
   Download,
+  FileText,
   Globe,
   Mail,
   MapPin,
@@ -64,6 +65,7 @@ export default function PortfolioProfileClient({
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [liveStatusMsg, setLiveStatusMsg] = useState("");
+  const [atsViewMode, setAtsViewMode] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -149,7 +151,7 @@ export default function PortfolioProfileClient({
   };
 
   const handlePrintCv = () => {
-    setLiveStatusMsg("Opening CV PDF export dialog.");
+    setLiveStatusMsg("Opening ATS Resume PDF export dialog.");
     window.print();
   };
 
@@ -158,31 +160,28 @@ export default function PortfolioProfileClient({
       ? "inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-[#FAF9F6] dark:bg-[#141B29] border border-[#D1D5DB] dark:border-[#334155] text-sm font-medium text-[#0F172A] dark:text-[#F8FAFC] hover:border-[#0F172A] dark:hover:border-cyan-axon transition-colors"
       : "inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white dark:bg-[#0D121D] border border-[#D1D5DB] dark:border-[#334155] text-sm font-medium text-[#0F172A] dark:text-[#F8FAFC] hover:border-[#0F172A] dark:hover:border-cyan-axon transition-colors";
 
-    if (profile.resumeUrl) {
-      return (
-        <a
-          href={profile.resumeUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          download={`${profile.slug}-cv.pdf`}
+    return (
+      <>
+        <button
+          type="button"
+          onClick={handlePrintCv}
+          title="Export clean single-column International ATS Resume PDF"
           className={className}
         >
           <Download className="w-4 h-4 text-[#64748B] dark:text-slate-400" />
           <span>Download CV</span>
-        </a>
-      );
-    }
-
-    return (
-      <button
-        type="button"
-        onClick={handlePrintCv}
-        title="Print or save portfolio CV as PDF"
-        className={className}
-      >
-        <Download className="w-4 h-4 text-[#64748B] dark:text-slate-400" />
-        <span>Download CV</span>
-      </button>
+        </button>
+        {!compact && (
+          <button
+            type="button"
+            onClick={() => setAtsViewMode((prev) => !prev)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white dark:bg-[#0D121D] border border-[#D1D5DB] dark:border-[#334155] text-sm font-medium text-[#0F172A] dark:text-[#F8FAFC] hover:border-[#0F172A] dark:hover:border-cyan-axon transition-colors"
+          >
+            <FileText className="w-4 h-4 text-[#64748B] dark:text-slate-400" />
+            <span>{atsViewMode ? "Editorial View" : "ATS Resume"}</span>
+          </button>
+        )}
+      </>
     );
   };
 
@@ -305,7 +304,11 @@ export default function PortfolioProfileClient({
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-5 sm:px-8 pt-14 sm:pt-20 pb-20 space-y-20 sm:space-y-24">
+      <main
+        className={`${
+          atsViewMode ? "hidden" : "block"
+        } print:hidden max-w-5xl mx-auto px-5 sm:px-8 pt-14 sm:pt-20 pb-20 space-y-20 sm:space-y-24`}
+      >
         {/* SECTION 2: Editorial Hero */}
         <section className="space-y-8">
           <div className="flex flex-col sm:flex-row sm:items-center gap-5">
@@ -709,6 +712,238 @@ export default function PortfolioProfileClient({
           </footer>
         </section>
       </main>
+
+      {/* International Single-Column ATS Resume Builder Template (Live Preview & Clean A4 Print/PDF) */}
+      <div
+        className={`${
+          atsViewMode ? "block" : "hidden"
+        } print:block max-w-[820px] mx-auto px-5 sm:px-8 py-10 print:p-0 print:max-w-none`}
+      >
+        <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs font-mono text-[#475569] dark:text-slate-400">
+            INTERNATIONAL ATS SINGLE-COLUMN RESUME TEMPLATE
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAtsViewMode(false)}
+              className="px-4 py-2 rounded-full border border-[#D1D5DB] dark:border-[#334155] text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC] hover:border-cyan-axon"
+            >
+              Back to Editorial View
+            </button>
+            <button
+              type="button"
+              onClick={handlePrintCv}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#0F172A] dark:bg-white text-white dark:text-[#0A0D14] text-xs font-medium hover:opacity-90"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export Clean ATS PDF</span>
+            </button>
+          </div>
+        </div>
+
+        <article
+          id="axon-ats-resume"
+          className="bg-white text-[#0F172A] font-sans p-8 sm:p-12 print:p-0 border border-[#E5E7EB] print:border-0 rounded-xl print:rounded-none shadow-sm print:shadow-none leading-relaxed"
+        >
+          {/* ATS Header — Single Column Centered/Linear, Zero Icons/Graphics */}
+          <header className="border-b-2 border-[#0F172A] pb-4 mb-5">
+            <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight uppercase text-[#0F172A]">
+              {profile.fullName}
+            </h1>
+            <p className="text-[13px] font-medium text-[#334155] mt-0.5">
+              {profile.headline}
+            </p>
+            <p className="text-[11.5px] text-[#334155] mt-2 leading-normal">
+              {[
+                profile.location,
+                profile.email,
+                profile.socials.linkedin,
+                profile.socials.github,
+                profile.socials.website,
+                profile.memberId ? `AXON ID: ${profile.memberId}` : null,
+              ]
+                .filter(Boolean)
+                .join("  |  ")}
+            </p>
+          </header>
+
+          {/* 1. Summary */}
+          <section className="mb-5">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#0F172A] border-b border-[#CBD5E1] pb-1 mb-2">
+              Professional Summary
+            </h2>
+            <p className="text-[12.5px] text-[#1E293B] leading-relaxed">
+              {profile.bio}
+            </p>
+          </section>
+
+          {/* 2. Experience & Leadership Roles */}
+          {(() => {
+            const eduSet = new Set(
+              (profile.education || []).map(
+                (edu) => `${edu.degree.toLowerCase()}::${edu.institution.toLowerCase()}`
+              )
+            );
+            const workItems = profile.experience.filter(
+              (exp) =>
+                !eduSet.has(
+                  `${exp.role.toLowerCase()}::${exp.organization.toLowerCase()}`
+                )
+            );
+            if (workItems.length === 0) return null;
+            return (
+              <section className="mb-5">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-[#0F172A] border-b border-[#CBD5E1] pb-1 mb-2.5">
+                  Experience &amp; Leadership
+                </h2>
+                <div className="space-y-3">
+                  {workItems.map((exp, idx) => (
+                    <div key={`${exp.role}-${idx}`} className="break-inside-avoid">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <h3 className="text-[13px] font-bold text-[#0F172A]">
+                          {exp.role} — <span className="font-normal">{exp.organization}</span>
+                        </h3>
+                        <span className="text-[11.5px] text-[#475569] shrink-0">
+                          {exp.period}
+                        </span>
+                      </div>
+                      {exp.highlights.length > 0 && (
+                        <ul className="list-disc pl-5 mt-1 space-y-0.5 text-[12px] text-[#1E293B]">
+                          {exp.highlights.map((h, hIdx) => (
+                            <li key={hIdx}>{h}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            );
+          })()}
+
+          {/* 3. Projects */}
+          {profile.projects.length > 0 && (
+            <section className="mb-5">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[#0F172A] border-b border-[#CBD5E1] pb-1 mb-2.5">
+                Selected Projects
+              </h2>
+              <div className="space-y-3">
+                {profile.projects.map((proj) => (
+                  <div key={proj.id} className="break-inside-avoid">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <h3 className="text-[13px] font-bold text-[#0F172A]">
+                        {proj.title}
+                        {proj.role ? (
+                          <span className="font-normal"> — {proj.role}</span>
+                        ) : null}
+                      </h3>
+                      <span className="text-[11.5px] text-[#475569] shrink-0">
+                        {proj.year}
+                      </span>
+                    </div>
+                    <p className="text-[12px] text-[#1E293B] mt-0.5">
+                      {proj.description || proj.summary}
+                    </p>
+                    {proj.tags.length > 0 && (
+                      <p className="text-[11.5px] text-[#334155] mt-0.5">
+                        <strong>Technologies:</strong> {proj.tags.join(", ")}
+                      </p>
+                    )}
+                    {(proj.liveUrl || proj.repoUrl) && (
+                      <p className="text-[11px] text-[#475569] mt-0.5">
+                        {[
+                          proj.liveUrl ? `Live: ${proj.liveUrl}` : null,
+                          proj.repoUrl ? `Repository: ${proj.repoUrl}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join("  |  ")}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* 4. Education */}
+          {((profile.education && profile.education.length > 0) ||
+            profile.chapter ||
+            profile.department) && (
+            <section className="mb-5">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[#0F172A] border-b border-[#CBD5E1] pb-1 mb-2.5">
+                Education
+              </h2>
+              <div className="space-y-2">
+                {profile.education && profile.education.length > 0 ? (
+                  profile.education.map((edu, idx) => (
+                    <div
+                      key={`${edu.degree}-${idx}`}
+                      className="flex flex-wrap items-baseline justify-between gap-2"
+                    >
+                      <div className="text-[12.5px] text-[#0F172A]">
+                        <strong>{edu.degree}</strong> — {edu.institution}
+                      </div>
+                      <span className="text-[11.5px] text-[#475569]">
+                        {edu.period}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-[12.5px] text-[#0F172A]">
+                    <strong>{profile.department || "Undergraduate Study"}</strong> —{" "}
+                    {profile.chapter || profile.location}
+                    {profile.rollNumber ? ` (Roll No: ${profile.rollNumber})` : ""}
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* 5. Skills */}
+          {profile.skills.length > 0 && (
+            <section className="mb-5">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[#0F172A] border-b border-[#CBD5E1] pb-1 mb-2">
+                Skills
+              </h2>
+              <div className="space-y-1 text-[12px] text-[#1E293B]">
+                {profile.skills.map((group) => (
+                  <p key={group.group}>
+                    <strong className="text-[#0F172A]">{group.group}:</strong>{" "}
+                    {group.items.join(", ")}
+                  </p>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* 6. Leadership & Verified Certifications */}
+          <section>
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#0F172A] border-b border-[#CBD5E1] pb-1 mb-2">
+              Leadership &amp; Verified Credentials
+            </h2>
+            <ul className="list-disc pl-5 space-y-1 text-[12px] text-[#1E293B]">
+              {profile.wingName && (
+                <li>
+                  <strong>{profile.statusBadge}</strong> — AXON Organization (
+                  {profile.wingName}
+                  {profile.memberId ? `, Registry ID: ${profile.memberId}` : ""})
+                </li>
+              )}
+              {(profile.certificates || []).map((cert) => (
+                <li key={cert.certCode}>
+                  <strong>{cert.eventOrRole}</strong> ({cert.type}) — Verified ID:{" "}
+                  {cert.certCode} ({cert.issueDate})
+                </li>
+              ))}
+            </ul>
+            <p className="text-[10.5px] text-[#64748B] mt-4 pt-2 border-t border-[#E2E8F0]">
+              Credential Verification: https://askme.pk/verify · Portfolio: https://askme.pk/portfolio/
+              {profile.slug}
+            </p>
+          </section>
+        </article>
+      </div>
 
       {/* Accessible Project Detail Dialog */}
       <dialog

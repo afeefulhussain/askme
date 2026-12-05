@@ -32,6 +32,8 @@ interface InterviewDeskWorkspaceProps {
   initialApplications: MembershipApplication[];
   wings: Wing[];
   onApplicationUpdated?: (nextApp: MembershipApplication) => void;
+  onApplicationRemoved?: (removedId: string) => void;
+  onApplicationsReplaced?: (nextApps: MembershipApplication[]) => void;
   onTaskCreated?: (newTask: WingTask) => void;
 }
 
@@ -57,6 +59,8 @@ export default function InterviewDeskWorkspace({
   initialApplications,
   wings,
   onApplicationUpdated,
+  onApplicationRemoved,
+  onApplicationsReplaced,
   onTaskCreated,
 }: InterviewDeskWorkspaceProps) {
   const [applications, setApplications] =
@@ -66,7 +70,7 @@ export default function InterviewDeskWorkspace({
   }, [initialApplications]);
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("Pending");
   const [wingFilter, setWingFilter] = useState<string>("all");
   const [selectedId, setSelectedId] = useState<string>(
     initialApplications[0]?.id || ""
@@ -146,7 +150,7 @@ export default function InterviewDeskWorkspace({
 
   const filteredApplications = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return applications.filter((app) => {
+    const list = applications.filter((app) => {
       if (
         statusFilter !== "all" &&
         app.status.toLowerCase() !== statusFilter.toLowerCase()
@@ -157,17 +161,44 @@ export default function InterviewDeskWorkspace({
         return false;
       }
       if (!q) return true;
-      const wingLabel = (wingNameMap.get(app.preferredWing) || app.preferredWing).toLowerCase();
+      const wingLabel = (
+        wingNameMap.get(app.preferredWing) || app.preferredWing
+      ).toLowerCase();
       return (
         (app.applicationCode || "").toLowerCase().includes(q) ||
         app.name.toLowerCase().includes(q) ||
         app.email.toLowerCase().includes(q) ||
         (app.rollNumber || "").toLowerCase().includes(q) ||
+        (app.whatsappNumber || "").toLowerCase().includes(q) ||
         wingLabel.includes(q) ||
         app.university.toLowerCase().includes(q)
       );
     });
+
+    const rankStatus = (status: MembershipApplication["status"]) =>
+      status === "Pending" ? 0 : status === "Approved" ? 1 : 2;
+
+    return [...list].sort((a, b) => {
+      const statusDiff = rankStatus(a.status) - rankStatus(b.status);
+      if (statusDiff !== 0) return statusDiff;
+      const aSched = a.interviewDate ? 0 : 1;
+      const bSched = b.interviewDate ? 0 : 1;
+      if (aSched !== bSched) return aSched - bSched;
+      const timeA = Date.parse(a.createdAt || a.submittedAt || "") || 0;
+      const timeB = Date.parse(b.createdAt || b.submittedAt || "") || 0;
+      return timeB - timeA;
+    });
   }, [applications, searchQuery, statusFilter, wingFilter, wingNameMap]);
+
+  const pendingExportApplications = useMemo(
+    () => filteredApplications.filter((a) => a.status === "Pending"),
+    [filteredApplications]
+  );
+
+  const rejectedCount = useMemo(
+    () => applications.filter((a) => a.status === "Rejected").length,
+    [applications]
+  );
 
   const bulkSelectedIds = useMemo(
     () =>
@@ -317,12 +348,11 @@ export default function InterviewDeskWorkspace({
         return;
       }
 
-      setApplications((prev) =>
-        prev.map((a) => (a.id === data.application!.id ? data.application! : a))
-      );
-      onApplicationUpdated?.(data.application);
-
       if (decision === "Approved") {
+        setApplications((prev) =>
+          prev.map((a) => (a.id === data.application!.id ? data.application! : a))
+        );
+        onApplicationUpdated?.(data.application);
         setShowOnboardingTaskForm(true);
         const emailSuffix = data.welcomeEmailStatus?.sent
           ? ` Welcome email ("Welcome to AXON — Now You Are a Member") sent to ${data.application.email}.`
@@ -332,10 +362,24 @@ export default function InterviewDeskWorkspace({
           text: `Candidate inducted into ${wingNameMap.get(draftWing) || draftWing} (${data.application.generatedMemberId || "Active"}).${emailSuffix}`,
         });
       } else {
+        const rejectedId = data.application.id;
+        const remaining = applications.filter((a) => a.id !== rejectedId);
+        setApplications(remaining);
+        onApplicationRemoved?.(rejectedId);
+        setSelectedForBulk((prev) => {
+          const next = { ...prev };
+          delete next[rejectedId];
+          return next;
+        });
+        if (remaining.length > 0) {
+          selectCandidate(remaining[0]);
+        } else {
+          setSelectedId("");
+        }
         setShowOnboardingTaskForm(false);
         setStatusNotice({
           type: "ok",
-          text: `Application ${data.application.applicationCode || data.application.id} marked Rejected.`,
+          text: `Application ${data.application.applicationCode || data.application.id} was rejected and deleted from pending records.`,
         });
       }
     } catch {
@@ -477,21 +521,60 @@ export default function InterviewDeskWorkspace({
     }
   };
 
+  const handleCleanupRejected = async () => {
+    setBusyAction("cleanup");
+    setStatusNotice(null);
+    try {
+      const res = await fetch("/api/interviews", { method: "DELETE" });
+      const data = (await res.json()) as {
+        deletedCount?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        setStatusNotice({
+          type: "err",
+          text: data.error || "Failed to clean up rejected records.",
+        });
+        return;
+      }
+      const nextApps = applications.filter((a) => a.status !== "Rejected");
+      setApplications(nextApps);
+      onApplicationsReplaced?.(nextApps);
+      setStatusNotice({
+        type: "ok",
+        text: `Cleaned up ${data.deletedCount ?? 0} historical rejected application(s).`,
+      });
+    } catch {
+      setStatusNotice({
+        type: "err",
+        text: "Network error cleaning up rejected records.",
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const handleDownloadCsv = () => {
+    if (pendingExportApplications.length === 0) return;
     const headers = [
       "Interview ID",
       "Name",
       "Email",
+      "WhatsApp",
       "Roll Number",
+      "Semester / Role",
       "Department",
-      "University",
+      "University / Institution",
       "Preferred Directorate",
       "Role Track",
+      "Baseline Experience",
+      "Key Skill Domains",
+      "Additional Skills",
+      "Chapter Note",
       "Status",
       "GitHub",
       "LinkedIn",
-      "Skills",
-      "Technical Statement",
+      "Background & Motivation",
       "Interview Date",
       "Start Time PKT",
       "End Time PKT",
@@ -499,21 +582,26 @@ export default function InterviewDeskWorkspace({
       "Interviewer",
       "Panel Notes",
       "Invite Sent At",
-      "Submitted At",
+      "Applied At",
     ];
-    const rows = filteredApplications.map((a) => [
+    const rows = pendingExportApplications.map((a) => [
       a.applicationCode || a.id,
       a.name,
       a.email,
+      a.whatsappNumber,
       a.rollNumber,
+      a.semesterOrRole,
       a.department,
       a.university,
       wingNameMap.get(a.preferredWing) || a.preferredWing,
       a.roleType,
+      a.experienceLevel,
+      (a.skillDomains || []).join("; "),
+      a.skillsInput,
+      a.chapterNote,
       a.status,
       a.githubUsername ? `https://github.com/${a.githubUsername}` : "",
       a.linkedin,
-      a.skillsInput,
       a.statement,
       a.interviewDate,
       a.interviewStartTime,
@@ -522,7 +610,7 @@ export default function InterviewDeskWorkspace({
       a.interviewerName,
       a.interviewNotes,
       a.interviewInviteSentAt,
-      a.submittedAt,
+      a.createdAt || a.submittedAt,
     ]);
 
     const csvString = [headers, ...rows]
@@ -535,7 +623,7 @@ export default function InterviewDeskWorkspace({
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `axon-interview-desk-${new Date().toISOString().split("T")[0]}.csv`;
+    link.download = `axon-pending-applicants-${new Date().toISOString().split("T")[0]}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -590,16 +678,20 @@ export default function InterviewDeskWorkspace({
 
   <div class="grid">
     <div class="box">
-      <div class="label">Academic Profile</div>
-      <div class="val">Roll No: ${escapeHtml(activeCandidate.rollNumber || "N/A")}</div>
+      <div class="label">Applicant Profile</div>
+      <div class="val">Roll / ID: ${escapeHtml(activeCandidate.rollNumber || "N/A")}</div>
+      ${activeCandidate.whatsappNumber ? `<div>WhatsApp: ${escapeHtml(activeCandidate.whatsappNumber)}</div>` : ""}
+      ${activeCandidate.semesterOrRole ? `<div>Semester / Role: ${escapeHtml(activeCandidate.semesterOrRole)}</div>` : ""}
       <div>Department: ${escapeHtml(activeCandidate.department || "N/A")}</div>
       <div>Campus: ${escapeHtml(activeCandidate.university)}</div>
+      <div>Applied: ${escapeHtml((activeCandidate.createdAt || activeCandidate.submittedAt || "").slice(0, 10))}</div>
     </div>
     <div class="box">
       <div class="label">Directorate & Track</div>
       <div class="val">${escapeHtml(wingLabel)}</div>
       <div>Track: ${escapeHtml(activeCandidate.roleType)}</div>
-      <div>GitHub: @${escapeHtml(activeCandidate.githubUsername)}</div>
+      ${activeCandidate.experienceLevel ? `<div>Experience: ${escapeHtml(activeCandidate.experienceLevel)}</div>` : ""}
+      ${activeCandidate.githubUsername ? `<div>GitHub: ${escapeHtml(activeCandidate.githubUsername)}</div>` : ""}
       ${activeCandidate.linkedin ? `<div>LinkedIn: ${escapeHtml(activeCandidate.linkedin)}</div>` : ""}
     </div>
   </div>
@@ -618,12 +710,14 @@ export default function InterviewDeskWorkspace({
   </div>
 
   <div class="section">
-    <div class="label">Core Technical Stack & Domains</div>
-    <div class="box">${escapeHtml(activeCandidate.skillsInput || "None listed")}</div>
+    <div class="label">Key Skill Domains &amp; Background</div>
+    <div class="box">${escapeHtml([...(activeCandidate.skillDomains || []), activeCandidate.skillsInput].filter(Boolean).join(" · ") || "None listed")}</div>
   </div>
 
+  ${activeCandidate.chapterNote ? `<div class="section"><div class="label">Chapter Note</div><div class="statement">${escapeHtml(activeCandidate.chapterNote)}</div></div>` : ""}
+
   <div class="section">
-    <div class="label">Candidate Response & Technical Statement</div>
+    <div class="label">Background &amp; Motivation</div>
     <div class="statement">${escapeHtml(activeCandidate.statement)}</div>
   </div>
 
@@ -679,12 +773,23 @@ export default function InterviewDeskWorkspace({
             <button
               type="button"
               onClick={handleDownloadCsv}
-              disabled={filteredApplications.length === 0}
+              disabled={pendingExportApplications.length === 0}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-void-subtle border border-void-border text-xs font-mono text-ink hover:border-cyan-axon transition-colors disabled:opacity-50"
             >
               <Download className="w-3.5 h-3.5 text-cyan-axon" />
-              Download CSV ({filteredApplications.length})
+              Download Applicant CSV ({pendingExportApplications.length})
             </button>
+            {rejectedCount > 0 && (
+              <button
+                type="button"
+                onClick={handleCleanupRejected}
+                disabled={busyAction !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-xs font-mono text-red-500 hover:bg-red-500/20 transition-colors disabled:opacity-50"
+              >
+                <UserX className="w-3.5 h-3.5" />
+                Clean Up Rejected ({rejectedCount})
+              </button>
+            )}
             <button
               type="button"
               onClick={() => handleSendInvites(bulkSelectedIds, false)}
@@ -729,10 +834,9 @@ export default function InterviewDeskWorkspace({
               onChange={(e) => setStatusFilter(e.target.value)}
               className="w-full px-3 py-2.5 rounded-lg bg-void-input border border-void-border text-xs text-ink focus:outline-none focus:border-cyan-axon"
             >
-              <option value="all">All Statuses</option>
-              <option value="Pending">Pending</option>
-              <option value="Approved">Approved</option>
-              <option value="Rejected">Rejected</option>
+              <option value="Pending">Pending / Scheduled Queue</option>
+              <option value="Approved">Recently Inducted</option>
+              <option value="all">All Intake Records</option>
             </select>
           </div>
         </div>
@@ -901,11 +1005,11 @@ export default function InterviewDeskWorkspace({
                 </button>
               </div>
 
-              {/* Candidate Academic & Technical Details */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              {/* Candidate Academic & Intake Details */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
                 <div className="p-3 rounded-lg bg-void-subtle border border-void-border">
                   <div className="font-mono text-[10px] uppercase text-slate-500">
-                    Roll Number
+                    Roll Number / ID
                   </div>
                   <div className="font-semibold text-ink mt-0.5">
                     {activeCandidate.rollNumber || "N/A"}
@@ -913,33 +1017,60 @@ export default function InterviewDeskWorkspace({
                 </div>
                 <div className="p-3 rounded-lg bg-void-subtle border border-void-border">
                   <div className="font-mono text-[10px] uppercase text-slate-500">
-                    Department
+                    WhatsApp Contact
                   </div>
                   <div className="font-semibold text-ink mt-0.5 truncate">
-                    {activeCandidate.department || "N/A"}
+                    {activeCandidate.whatsappNumber || "Not provided"}
                   </div>
                 </div>
                 <div className="p-3 rounded-lg bg-void-subtle border border-void-border">
                   <div className="font-mono text-[10px] uppercase text-slate-500">
-                    Track Requested
+                    Semester / Role
+                  </div>
+                  <div className="font-semibold text-ink mt-0.5 truncate">
+                    {activeCandidate.semesterOrRole || activeCandidate.department || "N/A"}
+                  </div>
+                </div>
+                <div className="p-3 rounded-lg bg-void-subtle border border-void-border">
+                  <div className="font-mono text-[10px] uppercase text-slate-500">
+                    Track &amp; Applied
                   </div>
                   <div className="font-semibold text-ink mt-0.5 truncate">
                     {activeCandidate.roleType}
                   </div>
+                  <div className="font-mono text-[10px] text-ink-muted mt-0.5">
+                    {(activeCandidate.createdAt || activeCandidate.submittedAt || "").slice(0, 10) || "Recent"}
+                  </div>
                 </div>
                 <div className="p-3 rounded-lg bg-void-subtle border border-void-border">
                   <div className="font-mono text-[10px] uppercase text-slate-500">
-                    Links
+                    Experience Level
                   </div>
-                  <div className="flex items-center gap-2 mt-0.5">
-                    <a
-                      href={`https://github.com/${activeCandidate.githubUsername}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-cyan-axon hover:underline inline-flex items-center gap-0.5 font-mono"
-                    >
-                      GitHub <ExternalLink className="w-2.5 h-2.5" />
-                    </a>
+                  <div className="font-semibold text-ink mt-0.5 line-clamp-2">
+                    {activeCandidate.experienceLevel || "Not specified"}
+                  </div>
+                </div>
+                <div className="p-3 rounded-lg bg-void-subtle border border-void-border">
+                  <div className="font-mono text-[10px] uppercase text-slate-500">
+                    Portfolio Links
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                    {activeCandidate.githubUsername ? (
+                      <a
+                        href={
+                          activeCandidate.githubUsername.startsWith("http")
+                            ? activeCandidate.githubUsername
+                            : `https://github.com/${activeCandidate.githubUsername}`
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-cyan-axon hover:underline inline-flex items-center gap-0.5 font-mono"
+                      >
+                        GitHub <ExternalLink className="w-2.5 h-2.5" />
+                      </a>
+                    ) : (
+                      <span className="text-ink-muted">No GitHub</span>
+                    )}
                     {activeCandidate.linkedin && (
                       <a
                         href={activeCandidate.linkedin}
@@ -954,31 +1085,47 @@ export default function InterviewDeskWorkspace({
                 </div>
               </div>
 
-              {activeCandidate.skillsInput && (
+              {((activeCandidate.skillDomains && activeCandidate.skillDomains.length > 0) ||
+                activeCandidate.skillsInput) && (
                 <div>
                   <div className="font-mono text-[10px] uppercase text-slate-500 mb-1.5">
-                    Submitted Skills
+                    Key Skill Domains &amp; Skills
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {activeCandidate.skillsInput
-                      .split(",")
-                      .map((s) => s.trim())
-                      .filter(Boolean)
-                      .map((skill) => (
-                        <span
-                          key={skill}
-                          className="px-2.5 py-1 rounded bg-void-subtle border border-void-border font-mono text-[11px] text-ink"
-                        >
-                          {skill}
-                        </span>
-                      ))}
+                    {Array.from(
+                      new Set([
+                        ...(activeCandidate.skillDomains || []),
+                        ...(activeCandidate.skillsInput || "")
+                          .split(",")
+                          .map((s) => s.trim())
+                          .filter(Boolean),
+                      ])
+                    ).map((skill) => (
+                      <span
+                        key={skill}
+                        className="px-2.5 py-1 rounded bg-void-subtle border border-void-border font-mono text-[11px] text-ink"
+                      >
+                        {skill}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {activeCandidate.chapterNote && (
+                <div>
+                  <div className="font-mono text-[10px] uppercase text-slate-500 mb-1.5">
+                    Chapter Note
+                  </div>
+                  <div className="p-3 rounded-lg bg-void-subtle border border-void-border text-xs text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
+                    {activeCandidate.chapterNote}
                   </div>
                 </div>
               )}
 
               <div>
                 <div className="font-mono text-[10px] uppercase text-slate-500 mb-1.5">
-                  Candidate Statement &amp; Responses
+                  Background &amp; Motivation
                 </div>
                 <div className="p-3.5 rounded-lg bg-void-subtle border border-void-border text-xs text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
                   {activeCandidate.statement}

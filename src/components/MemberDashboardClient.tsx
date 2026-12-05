@@ -97,6 +97,7 @@ export default function MemberDashboardClient({
   const [tasksList, setTasksList] = useState<WingTask[]>(initialTasks);
   const [notifications, setNotifications] =
     useState<NotificationItem[]>(initialNotifications);
+  const [notifFilter, setNotifFilter] = useState<"all" | "unread">("all");
   const [preselectedAssignee, setPreselectedAssignee] = useState<string | null>(
     null
   );
@@ -130,6 +131,15 @@ export default function MemberDashboardClient({
     }
   };
 
+  React.useEffect(() => {
+    const syncHandler = () => {
+      void refreshNotifications();
+    };
+    window.addEventListener("axon-notifications-changed", syncHandler);
+    return () =>
+      window.removeEventListener("axon-notifications-changed", syncHandler);
+  }, []);
+
   const handleMarkNotificationRead = async (id?: string) => {
     const res = await fetch("/api/notifications", {
       method: "PATCH",
@@ -143,6 +153,7 @@ export default function MemberDashboardClient({
       if (Array.isArray(data.notifications)) {
         setNotifications(data.notifications);
       }
+      window.dispatchEvent(new Event("axon-notifications-changed"));
     }
   };
 
@@ -527,11 +538,13 @@ export default function MemberDashboardClient({
                   : "Reporting Supervision & Wing Alignment"}
               </span>
             </div>
-            {hierarchySummary.ownWing && (
-              <span className="px-2 py-0.5 rounded bg-circuit-green/15 text-circuit-green text-[10px] font-bold">
-                {hierarchySummary.ownWing.memberCount} Wing Members
-              </span>
-            )}
+            {hierarchySummary.ownWing &&
+              (effectivePermissions.can_assign_tasks ||
+                effectivePermissions.can_approve_members) && (
+                <span className="px-2 py-0.5 rounded bg-circuit-green/15 text-circuit-green text-[10px] font-bold">
+                  {hierarchySummary.ownWing.memberCount} Wing Members
+                </span>
+              )}
           </div>
 
           {member.rbacRole === "APPROVED_MEMBER" && (
@@ -557,7 +570,9 @@ export default function MemberDashboardClient({
 
           {(member.rbacRole === "DIRECTOR" ||
             member.rbacRole === "CO_DIRECTOR") &&
-            hierarchySummary.ownWing && (
+            hierarchySummary.ownWing &&
+            (effectivePermissions.can_assign_tasks ||
+              effectivePermissions.can_approve_members) && (
               <div className="space-y-2">
                 {hierarchySummary.ownWing.teamMembers.length === 0 ? (
                   <div className="text-ink-muted text-[11px] font-sans">
@@ -620,8 +635,11 @@ export default function MemberDashboardClient({
                       </div>
                       <div className="text-[10px] text-ink-muted">
                         {entry.director.designation} •{" "}
-                        {entry.wing?.name || entry.director.wing} (
-                        {entry.memberCount} team)
+                        {entry.wing?.name || entry.director.wing}
+                        {(member.rbacRole === "SUPER_ADMIN" ||
+                          effectivePermissions.can_assign_tasks ||
+                          effectivePermissions.can_approve_members) &&
+                          ` (${entry.memberCount} team)`}
                       </div>
                     </div>
                     {effectivePermissions.can_assign_tasks && (
@@ -797,95 +815,155 @@ export default function MemberDashboardClient({
 
       {/* Tab 3: In-App Notifications Inbox */}
       {activeTab === "notifications" && (
-        <div className="space-y-4 max-w-4xl">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-5 max-w-4xl">
+          <div className="p-5 rounded-xl bg-void-card border border-void-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
+              <div className="font-mono text-[10px] uppercase tracking-widest text-cyan-axon mb-1">
+                Inbox // Task &amp; Council Alerts
+              </div>
               <h2 className="font-serif text-xl font-bold text-ink font-sans">
                 Notifications &amp; Task Alerts
               </h2>
-              <p className="text-ink-muted text-xs font-sans">
-                Task assignments, overdue reminders, pending escalations, and
-                completion updates.
+              <p className="text-ink-muted text-xs font-sans mt-0.5">
+                Task assignments, overdue reminders, pending escalations, and completion updates.
               </p>
             </div>
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={() => handleMarkNotificationRead(undefined)}
-                className="px-3.5 py-2 rounded-lg border border-void-border hover:border-cyan-axon text-cyan-axon text-xs inline-flex items-center gap-1.5"
-              >
-                <CheckCheck className="w-3.5 h-3.5" />
-                <span>Mark All Read</span>
-              </button>
-            )}
-          </div>
-
-          {notifications.length === 0 ? (
-            <div className="p-8 rounded-xl bg-void-card border border-void-border text-ink-muted text-center">
-              No notifications yet.
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {notifications.map((n) => (
-                <div
-                  key={n.id}
-                  className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                    n.isRead
-                      ? "bg-void-card border-void-border opacity-80"
-                      : "bg-void-card border-cyan-axon/40"
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="inline-flex rounded-lg border border-void-border bg-void-subtle p-0.5 font-mono text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setNotifFilter("all")}
+                  className={`px-3 py-1 rounded-md transition-colors ${
+                    notifFilter === "all"
+                      ? "bg-void-card text-ink font-bold shadow-sm"
+                      : "text-ink-muted hover:text-ink"
                   }`}
                 >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 text-[10px]">
-                      {!n.isRead && (
-                        <span className="w-2 h-2 rounded-full bg-cyan-axon"></span>
-                      )}
-                      <span
-                        className={`uppercase font-bold ${
-                          n.type === "task_overdue"
-                            ? "text-red-500"
-                            : n.type === "task_completed"
-                            ? "text-circuit-green"
-                            : "text-cyan-axon"
-                        }`}
-                      >
-                        {n.title}
-                      </span>
-                      <span className="text-ink-muted">
-                        • {n.createdAt.split("T")[0]}
-                      </span>
-                    </div>
-                    <div className="font-sans text-sm text-ink">{n.message}</div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {n.link && (
-                      <Link
-                        href={n.link}
-                        onClick={() => {
-                          if (!n.isRead) void handleMarkNotificationRead(n.id);
-                          if (n.link.includes("tab=tasks")) {
-                            setActiveTab("tasks");
-                          }
-                        }}
-                        className="px-3 py-1.5 rounded bg-void-subtle border border-void-border text-cyan-axon hover:border-cyan-axon text-[10px] font-bold"
-                      >
-                        Open
-                      </Link>
-                    )}
-                    {!n.isRead && (
-                      <button
-                        type="button"
-                        onClick={() => handleMarkNotificationRead(n.id)}
-                        className="px-3 py-1.5 rounded border border-void-border text-ink-muted hover:text-ink text-[10px]"
-                      >
-                        Mark Read
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
+                  All ({notifications.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNotifFilter("unread")}
+                  className={`px-3 py-1 rounded-md transition-colors ${
+                    notifFilter === "unread"
+                      ? "bg-void-card text-cyan-axon font-bold shadow-sm"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  Unread ({unreadCount})
+                </button>
+              </div>
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handleMarkNotificationRead(undefined)}
+                  className="px-3.5 py-2 rounded-lg border border-cyan-axon/40 bg-cyan-axon/10 hover:bg-cyan-axon/20 text-cyan-axon text-xs font-mono font-bold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <CheckCheck className="w-3.5 h-3.5" />
+                  <span>Mark All Read</span>
+                </button>
+              )}
             </div>
-          )}
+          </div>
+
+          {(() => {
+            const visibleNotifications =
+              notifFilter === "unread"
+                ? notifications.filter((n) => !n.isRead)
+                : notifications;
+            if (visibleNotifications.length === 0) {
+              return (
+                <div className="p-10 rounded-xl bg-void-card border border-void-border text-ink-muted text-center font-sans text-sm">
+                  {notifFilter === "unread"
+                    ? "All notifications have been read."
+                    : "No notifications yet."}
+                </div>
+              );
+            }
+            return (
+              <div className="space-y-3">
+                {visibleNotifications.map((n) => {
+                  const categoryLabel =
+                    n.type === "task_overdue"
+                      ? "Overdue Reminder"
+                      : n.type === "task_completed"
+                      ? "Completed"
+                      : n.type === "task_pending"
+                      ? "Escalation"
+                      : "Assigned";
+                  const categoryStyle =
+                    n.type === "task_overdue"
+                      ? "bg-red-500/15 text-red-500 border-red-500/30"
+                      : n.type === "task_completed"
+                      ? "bg-circuit-green/15 text-circuit-green border-circuit-green/30"
+                      : n.type === "task_pending"
+                      ? "bg-amber-500/15 text-amber-500 border-amber-500/30"
+                      : "bg-cyan-axon/15 text-cyan-axon border-cyan-axon/30";
+                  return (
+                    <div
+                      key={n.id}
+                      className={`p-4 sm:p-5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
+                        n.isRead
+                          ? "bg-void-card border-void-border opacity-80"
+                          : "bg-cyan-axon/[0.04] border-cyan-axon/45"
+                      }`}
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <span
+                          className={`mt-1.5 w-2.5 h-2.5 rounded-full shrink-0 ${
+                            n.isRead ? "bg-void-border" : "bg-cyan-axon"
+                          }`}
+                        />
+                        <div className="space-y-1.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono">
+                            <span
+                              className={`px-2 py-0.5 rounded border font-bold uppercase ${categoryStyle}`}
+                            >
+                              {categoryLabel}
+                            </span>
+                            <span className="font-bold text-ink uppercase">
+                              {n.title}
+                            </span>
+                            <span className="text-ink-muted">
+                              • {n.createdAt.split("T")[0]}
+                            </span>
+                          </div>
+                          <div className="font-sans text-sm text-ink leading-relaxed">
+                            {n.message}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0 pl-5 sm:pl-0">
+                        {n.link && (
+                          <Link
+                            href={n.link}
+                            onClick={() => {
+                              if (!n.isRead) void handleMarkNotificationRead(n.id);
+                              if (n.link.includes("tab=tasks")) {
+                                setActiveTab("tasks");
+                              }
+                            }}
+                            className="px-3.5 py-1.5 rounded-lg bg-void-subtle border border-void-border text-cyan-axon hover:border-cyan-axon text-[11px] font-mono font-bold"
+                          >
+                            Open
+                          </Link>
+                        )}
+                        {!n.isRead && (
+                          <button
+                            type="button"
+                            onClick={() => handleMarkNotificationRead(n.id)}
+                            className="px-3 py-1.5 rounded-lg border border-void-border text-ink-muted hover:text-ink hover:border-cyan-axon text-[11px] font-mono"
+                          >
+                            Mark Read
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
       )}
 

@@ -34,7 +34,7 @@ export default async function JoinPage({ searchParams }: JoinPageProps) {
           Join the AXON Network
         </h1>
         <p className="mt-4 text-base text-slate-700 dark:text-slate-300 font-sans leading-relaxed">
-          AXON inducts student engineers, designers, media strategists,
+          AXON inducts builders, researchers, designers, media strategists,
           operations leads, and prospective university chapter coordinators
           across our {wings.length} wings. Together We Transmit.
         </p>

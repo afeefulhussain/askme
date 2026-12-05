@@ -4,12 +4,16 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ShieldAlert } from "lucide-react";
 import {
+  canManageBlogs,
+  canManageEvents,
+  canManageProjects,
   canOpenAdminWorkspace,
   canOpenInterviewDesk,
+  canUploadCertificateCsv,
   canViewFinanceAndAudit,
   formatRbacLabel,
   isSuperAdmin,
-} from "@/lib/auth";
+} from "@/lib/rbac";
 import {
   getAllSessionMembers,
   getAllWings,
@@ -94,6 +98,15 @@ export default async function AdminPage() {
   const isCoreLead = session.rbacRole === "CORE_LEAD";
   const showFinance = canViewFinanceAndAudit(session.rbacRole, permissions);
   const canSeeApplications = canOpenInterviewDesk(session.rbacRole, permissions);
+  const canSeeEvents = canManageEvents(session.rbacRole, permissions);
+  const canSeeBlogs = canManageBlogs(session.rbacRole, permissions);
+  const canSeeProjects = canManageProjects(session.rbacRole, permissions);
+  const canSeeCerts = canUploadCertificateCsv(
+    session.rbacRole,
+    session.wingId,
+    permissions
+  );
+  const canSeeRoster = isSuper || permissions.can_assign_tasks;
 
   const [
     appsRes,
@@ -112,17 +125,27 @@ export default async function AdminPage() {
     canSeeApplications
       ? queryApplications({ limit: 50 }).catch(() => ({ items: [] }))
       : Promise.resolve({ items: [] }),
-    queryProjects({ includeUnapproved: true, limit: 50 }).catch(() => ({
-      items: [],
-    })),
-    queryBlogs({ includeUnapproved: true, limit: 50 }).catch(() => ({
-      items: [],
-    })),
-    queryEvents({ includeUnapproved: true, limit: 50 }).catch(() => ({
-      items: [],
-    })),
-    getWingTasks().catch(() => []),
-    queryCertificates({ limit: 50 }).catch(() => ({ items: [] })),
+    canSeeProjects
+      ? queryProjects({ includeUnapproved: true, limit: 50 }).catch(() => ({
+          items: [],
+        }))
+      : Promise.resolve({ items: [] }),
+    canSeeBlogs
+      ? queryBlogs({ includeUnapproved: true, limit: 50 }).catch(() => ({
+          items: [],
+        }))
+      : Promise.resolve({ items: [] }),
+    canSeeEvents
+      ? queryEvents({ includeUnapproved: true, limit: 50 }).catch(() => ({
+          items: [],
+        }))
+      : Promise.resolve({ items: [] }),
+    permissions.can_assign_tasks || fullOrgScope || isCoreLead
+      ? getWingTasks().catch(() => [])
+      : Promise.resolve([]),
+    canSeeCerts
+      ? queryCertificates({ limit: 50 }).catch(() => ({ items: [] }))
+      : Promise.resolve({ items: [] }),
     showFinance
       ? getFinanceAndAuditData().catch(() => ({
           financeRecords: [],
@@ -130,10 +153,14 @@ export default async function AdminPage() {
         }))
       : Promise.resolve({ financeRecords: [], auditLogs: [] }),
     fullOrgScope ? getInquiries().catch(() => []) : Promise.resolve([]),
-    getAllSessionMembers().catch(() => []),
+    canSeeRoster
+      ? getAllSessionMembers().catch(() => [])
+      : Promise.resolve([]),
     getAllWings(isSuper).catch(() => []),
     isSuper ? getRoleHistory(80).catch(() => []) : Promise.resolve([]),
-    listBackgroundJobs(20).catch(() => []),
+    canSeeCerts || canSeeEvents || canSeeApplications
+      ? listBackgroundJobs(20).catch(() => [])
+      : Promise.resolve([]),
   ]);
 
   const allottedWings = isCoreLead
@@ -148,31 +175,36 @@ export default async function AdminPage() {
   };
 
   const applications = canSeeApplications ? appsRes.items : [];
-  const projects =
-    fullOrgScope || permissions.can_moderate_content
-      ? projRes.items
-      : projRes.items.filter((p) => scopeMatchesWing(p.wingId));
-  const blogs =
-    fullOrgScope || permissions.can_moderate_content
-      ? blogsRes.items
-      : blogsRes.items.filter((b) => scopeMatchesWing(b.wingId));
-  const events =
-    fullOrgScope || permissions.can_manage_events
-      ? eventsRes.items
-      : eventsRes.items.filter(
-          (e) =>
-            scopeMatchesWing(e.wingId) || e.submittedBy === session.name
-        );
+  const projects = !canSeeProjects
+    ? []
+    : fullOrgScope || permissions.can_moderate_content || permissions.can_manage_projects
+    ? projRes.items
+    : projRes.items.filter((p) => scopeMatchesWing(p.wingId));
+  const blogs = !canSeeBlogs
+    ? []
+    : fullOrgScope || permissions.can_moderate_content || permissions.can_manage_blogs
+    ? blogsRes.items
+    : blogsRes.items.filter((b) => scopeMatchesWing(b.wingId));
+  const events = !canSeeEvents
+    ? []
+    : fullOrgScope || permissions.can_manage_events
+    ? eventsRes.items
+    : eventsRes.items.filter(
+        (e) =>
+          scopeMatchesWing(e.wingId) || e.submittedBy === session.name
+      );
 
   const tasks = filterTasksForActor(ctx.member, allTasks, allMembers, allWings);
-  const assignableTargets = getAssignableTargetsForActor(
-    ctx.member,
-    allMembers,
-    allWings
-  );
+  const assignableTargets = canSeeRoster
+    ? getAssignableTargetsForActor(ctx.member, allMembers, allWings)
+    : [];
 
-  // Scoped member visibility: SUPER_ADMIN sees full roster; Core Lead sees allotted directors only; Director sees own wing roster
-  const scopedMembers = isSuper ? allMembers : assignableTargets;
+  // Scoped member visibility: SUPER_ADMIN sees full roster; others only see team if permitted to assign tasks
+  const scopedMembers = isSuper
+    ? allMembers
+    : canSeeRoster
+    ? assignableTargets
+    : [];
 
   const visibleWings = fullOrgScope
     ? allWings

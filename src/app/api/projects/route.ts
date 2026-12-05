@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleApiError } from "@/lib/apiResponse";
 import {
-  canApproveEventsAndContent,
-  canOpenAdminWorkspace,
+  canManageProjects,
   canSubmitProjects,
   isSuperAdmin,
 } from "@/lib/auth";
@@ -41,11 +40,16 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ projects: mine.items });
     }
 
-    if (
-      scope === "all" &&
-      ctx &&
-      canOpenAdminWorkspace(ctx.member.rbacRole, ctx.permissions)
-    ) {
+    if (scope === "all") {
+      if (!ctx || !canManageProjects(ctx.member.rbacRole, ctx.permissions)) {
+        return NextResponse.json(
+          {
+            error:
+              "Forbidden: Project management permission is required to view all submitted projects.",
+          },
+          { status: 403 }
+        );
+      }
       const all = await queryProjects({
         q,
         includeUnapproved: true,
@@ -55,6 +59,7 @@ export async function GET(req: NextRequest) {
       const list =
         isSuperAdmin(ctx.member.rbacRole) ||
         ctx.member.rbacRole === "ADVISOR" ||
+        ctx.permissions.can_manage_projects ||
         ctx.permissions.can_moderate_content
           ? all.items
           : ctx.member.rbacRole === "CORE_LEAD"
@@ -171,12 +176,12 @@ export async function PATCH(req: NextRequest) {
     const ctx = await getAuthenticatedContext();
     if (
       !ctx ||
-      !canApproveEventsAndContent(ctx.member.rbacRole, ctx.permissions)
+      !canManageProjects(ctx.member.rbacRole, ctx.permissions)
     ) {
       return NextResponse.json(
         {
           error:
-            "Access Denied: Content moderation permission is required to approve or reject submitted projects.",
+            "Access Denied: Project management permission is required to approve or reject submitted projects.",
         },
         { status: 403 }
       );

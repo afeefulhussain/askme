@@ -79,6 +79,8 @@ export interface UserFeaturePermissions {
   can_issue_certificates: boolean;
   can_manage_events: boolean;
   can_moderate_content: boolean;
+  can_manage_blogs: boolean;
+  can_manage_projects: boolean;
   can_view_finance: boolean;
 }
 
@@ -172,6 +174,7 @@ export interface AxonEvent {
   description: string;
   curriculum: string[];
   registrationUrl?: string;
+  registrationOpen?: boolean;
 }
 
 export interface EventRsvp {
@@ -304,6 +307,17 @@ export interface MemberPortfolioProfile {
   }[];
   projects: MemberPortfolioProject[];
   experience: MemberPortfolioExperience[];
+  education?: {
+    degree: string;
+    institution: string;
+    period: string;
+  }[];
+  certificates?: {
+    certCode: string;
+    eventOrRole: string;
+    issueDate: string;
+    type: string;
+  }[];
   memberId?: string;
   wingName?: string;
   chapter?: string;
@@ -404,6 +418,12 @@ export interface MembershipApplication {
   university: string;
   roleType: string;
   preferredWing: string;
+  whatsappNumber?: string;
+  semesterOrRole?: string;
+  experienceLevel?: string;
+  skillDomains?: string[];
+  chapterNote?: string;
+  declarationAccepted?: boolean;
   githubUsername: string;
   linkedin?: string;
   avatarUrl?: string;
@@ -421,6 +441,7 @@ export interface MembershipApplication {
   interviewNotes?: string;
   interviewInviteSentAt?: string;
   submittedAt: string;
+  createdAt?: string;
   reviewedAt?: string;
 }
 

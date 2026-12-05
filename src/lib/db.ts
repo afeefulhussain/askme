@@ -718,6 +718,8 @@ function mapEventRow(r: Record<string, unknown>): AxonEvent {
     registrationUrl: r.registration_url
       ? String(r.registration_url)
       : `/events/${String(r.slug)}`,
+    registrationOpen:
+      r.registration_open !== undefined ? Boolean(r.registration_open) : true,
   };
 }
 
@@ -784,6 +786,10 @@ function mapCertRow(r: Record<string, unknown>): VerifiedCertificate {
 
 function mapAppRow(r: Record<string, unknown>): MembershipApplication {
   const idStr = String(r.id);
+  const domains = Array.isArray(r.skill_domains)
+    ? (r.skill_domains as string[])
+    : [];
+  const rawSkillsInput = r.skills_input ? String(r.skills_input) : "";
   return {
     id: idStr,
     applicationCode: r.application_code
@@ -792,14 +798,25 @@ function mapAppRow(r: Record<string, unknown>): MembershipApplication {
     name: String(r.name),
     email: String(r.email),
     rollNumber: r.roll_number ? String(r.roll_number) : undefined,
+    whatsappNumber: r.whatsapp_number ? String(r.whatsapp_number) : undefined,
     department: r.department ? String(r.department) : undefined,
+    semesterOrRole: r.semester_or_role ? String(r.semester_or_role) : undefined,
+    experienceLevel: r.experience_level
+      ? String(r.experience_level)
+      : undefined,
+    skillDomains: domains,
+    chapterNote: r.chapter_note ? String(r.chapter_note) : undefined,
+    declarationAccepted:
+      r.declaration_accepted !== undefined
+        ? Boolean(r.declaration_accepted)
+        : true,
     university: String(r.university),
     roleType: String(r.role_type),
     preferredWing: String(r.preferred_wing),
-    githubUsername: String(r.github_username || "axon-builder"),
+    githubUsername: r.github_username ? String(r.github_username) : "",
     linkedin: r.linkedin ? String(r.linkedin) : undefined,
     avatarUrl: r.avatar_url ? String(r.avatar_url) : undefined,
-    skillsInput: r.skills_input ? String(r.skills_input) : undefined,
+    skillsInput: rawSkillsInput || domains.join(", ") || undefined,
     statement: String(r.statement),
     status: r.status as MembershipApplication["status"],
     assignedRole: r.assigned_role ? (r.assigned_role as PortalRole) : undefined,
@@ -825,6 +842,7 @@ function mapAppRow(r: Record<string, unknown>): MembershipApplication {
       ? String(r.interview_invite_sent_at)
       : undefined,
     submittedAt: String(r.submitted_at),
+    createdAt: r.created_at ? String(r.created_at) : undefined,
     reviewedAt: r.reviewed_at ? String(r.reviewed_at) : undefined,
   };
 }
@@ -1178,7 +1196,13 @@ export async function createApplication(input: {
   email: string;
   password?: string;
   rollNumber?: string;
+  whatsappNumber?: string;
   department?: string;
+  semesterOrRole?: string;
+  experienceLevel?: string;
+  skillDomains?: string[];
+  chapterNote?: string;
+  declarationAccepted?: boolean;
   university: string;
   roleType: string;
   preferredWing: string;
@@ -1210,29 +1234,69 @@ export async function createApplication(input: {
     applicationCode = buildCandidateApplicationCode();
   }
 
-  const { data, error } = await sb
+  const domains = (input.skillDomains || []).map((s) => s.trim()).filter(Boolean);
+  const combinedSkills =
+    input.skillsInput?.trim() || domains.join(", ") || null;
+
+  const basePayload = {
+    id,
+    application_code: applicationCode,
+    name: input.name.trim(),
+    email: input.email.trim().toLowerCase(),
+    password_hash: input.password ? hashPassword(input.password) : null,
+    roll_number: input.rollNumber?.trim() || null,
+    department:
+      input.department?.trim() || input.semesterOrRole?.trim() || null,
+    university: input.university.trim(),
+    role_type: input.roleType,
+    preferred_wing: input.preferredWing,
+    github_username: cleanGithub || null,
+    linkedin: input.linkedin?.trim() || null,
+    avatar_url: input.avatarUrl?.trim() || null,
+    skills_input: combinedSkills,
+    statement: input.statement.trim(),
+    status: "Pending",
+    submitted_at: submittedAt,
+  };
+
+  let { data, error } = await sb
     .from("applications")
     .insert({
-      id,
-      application_code: applicationCode,
-      name: input.name.trim(),
-      email: input.email.trim().toLowerCase(),
-      password_hash: input.password ? hashPassword(input.password) : null,
-      roll_number: input.rollNumber?.trim() || null,
-      department: input.department?.trim() || null,
-      university: input.university.trim(),
-      role_type: input.roleType,
-      preferred_wing: input.preferredWing,
-      github_username: cleanGithub || "axon-builder",
-      linkedin: input.linkedin?.trim() || null,
-      avatar_url: input.avatarUrl?.trim() || null,
-      skills_input: input.skillsInput?.trim() || null,
-      statement: input.statement.trim(),
-      status: "Pending",
-      submitted_at: submittedAt,
+      ...basePayload,
+      whatsapp_number: input.whatsappNumber?.trim() || null,
+      semester_or_role: input.semesterOrRole?.trim() || null,
+      experience_level: input.experienceLevel?.trim() || null,
+      skill_domains: domains,
+      chapter_note: input.chapterNote?.trim() || null,
+      declaration_accepted: input.declarationAccepted ?? true,
     })
     .select(DB_PROJECTIONS.APPLICATION)
     .single();
+
+  if (
+    error &&
+    /whatsapp_number|semester_or_role|experience_level|skill_domains|chapter_note|declaration_accepted/i.test(
+      error.message || ""
+    )
+  ) {
+    const fallbackRes = await sb
+      .from("applications")
+      .insert(basePayload)
+      .select(DB_PROJECTIONS.APPLICATION_BASE)
+      .single();
+    data = fallbackRes.data
+      ? ({
+          ...(fallbackRes.data as unknown as Record<string, unknown>),
+          whatsapp_number: input.whatsappNumber?.trim() || null,
+          semester_or_role: input.semesterOrRole?.trim() || null,
+          experience_level: input.experienceLevel?.trim() || null,
+          skill_domains: domains,
+          chapter_note: input.chapterNote?.trim() || null,
+          declaration_accepted: input.declarationAccepted ?? true,
+        } as unknown as typeof data)
+      : null;
+    error = fallbackRes.error;
+  }
 
   if (error || !data) {
     throw new Error(error?.message || "Failed to save onboarding application.");
@@ -1252,11 +1316,25 @@ export async function reviewApplication(input: {
   const sb = requireAdminClient();
   await ensureDatabaseSeeded();
 
-  const { data: existing } = await sb
+  let { data: existing, error: fetchErr } = await sb
     .from("applications")
     .select(DB_PROJECTIONS.APPLICATION_WITH_AUTH)
     .eq("id", input.id)
     .maybeSingle();
+
+  if (
+    fetchErr &&
+    /whatsapp_number|semester_or_role|experience_level|skill_domains|chapter_note|declaration_accepted/i.test(
+      fetchErr.message || ""
+    )
+  ) {
+    const fb = await sb
+      .from("applications")
+      .select(DB_PROJECTIONS.APPLICATION_WITH_AUTH_BASE)
+      .eq("id", input.id)
+      .maybeSingle();
+    existing = fb.data as unknown as typeof existing;
+  }
 
   if (!existing) return null;
   const typedExisting = existing as unknown as Record<string, unknown>;
@@ -1266,6 +1344,29 @@ export async function reviewApplication(input: {
     : undefined;
   const targetWing = input.assignedWing || app.preferredWing;
   const reviewedAt = new Date().toISOString().split("T")[0];
+
+  if (input.decision === "Rejected") {
+    const { error: delErr } = await sb
+      .from("applications")
+      .delete()
+      .eq("id", input.id);
+    if (delErr) {
+      throw new Error(delErr.message || "Failed to delete rejected application.");
+    }
+    if (input.actorName && input.actorRole) {
+      await appendAuditLog(
+        input.actorName,
+        input.actorRole,
+        "APPLICATION_REJECTED_DELETED",
+        `${app.name} (${app.applicationCode || app.id})`
+      );
+    }
+    return {
+      ...app,
+      status: "Rejected",
+      reviewedAt,
+    };
+  }
 
   let issuedInitialPassword: string | undefined;
   let generatedMemberId: string | undefined;
@@ -1450,7 +1551,7 @@ export async function reviewApplication(input: {
     ]);
   }
 
-  const { data: updatedApp } = await sb
+  let { data: updatedApp, error: updErr } = await sb
     .from("applications")
     .update({
       status: input.decision,
@@ -1463,6 +1564,20 @@ export async function reviewApplication(input: {
     .eq("id", input.id)
     .select(DB_PROJECTIONS.APPLICATION)
     .single();
+
+  if (
+    updErr &&
+    /whatsapp_number|semester_or_role|experience_level|skill_domains|chapter_note|declaration_accepted/i.test(
+      updErr.message || ""
+    )
+  ) {
+    const fb = await sb
+      .from("applications")
+      .select(DB_PROJECTIONS.APPLICATION_BASE)
+      .eq("id", input.id)
+      .single();
+    updatedApp = fb.data as unknown as typeof updatedApp;
+  }
 
   if (input.actorName && input.actorRole) {
     await appendAuditLog(
@@ -1477,6 +1592,37 @@ export async function reviewApplication(input: {
     (updatedApp || existing) as unknown as Record<string, unknown>
   );
   return issuedInitialPassword ? { ...mapped, issuedInitialPassword } : mapped;
+}
+
+export async function cleanupRejectedApplications(
+  actorName: string,
+  actorRole: PortalRole
+): Promise<number> {
+  const sb = requireAdminClient();
+  const { data: rejectedRows } = await sb
+    .from("applications")
+    .select("id")
+    .ilike("status", "Rejected");
+
+  const count = (rejectedRows || []).length;
+  if (count === 0) return 0;
+
+  const { error } = await sb
+    .from("applications")
+    .delete()
+    .ilike("status", "Rejected");
+
+  if (error) {
+    throw new Error(error.message || "Failed to clean up rejected applications.");
+  }
+
+  await appendAuditLog(
+    actorName,
+    actorRole,
+    "APPLICATIONS_REJECTED_CLEANUP",
+    `Purged ${count} rejected application record(s)`
+  );
+  return count;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1693,6 +1839,7 @@ export async function createEventProposal(
     posterImage?: string;
     galleryUrls?: string[];
     externalRegistrationUrl?: string;
+    registrationOpen?: boolean;
     schedule?: EventScheduleItem[];
   },
   autoPublish = false
@@ -1708,37 +1855,52 @@ export async function createEventProposal(
     .maybeSingle();
   const slug = dup ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug;
 
-  const { data, error } = await sb
+  const baseInsert = {
+    id: `evt-${Date.now()}`,
+    slug,
+    title: input.title,
+    category: input.category,
+    event_date: input.date,
+    event_time: input.time,
+    location: input.location,
+    is_virtual: input.isVirtual,
+    status: autoPublish ? "Registrations Open" : "Pending Approval",
+    wing_id: input.wingId,
+    capacity: input.capacity,
+    attendee_count: 0,
+    submitted_by: submittedBy,
+    poster_image: input.posterImage || "/assets/poster-launch.png",
+    gallery_urls: (input.galleryUrls || []).filter(Boolean),
+    external_registration_url: input.externalRegistrationUrl || null,
+    schedule: input.schedule || [],
+    speaker: {
+      name: input.speakerName,
+      title: input.speakerTitle,
+      organization: input.speakerOrg,
+    },
+    description: input.description,
+    curriculum: input.curriculum,
+    registration_url: input.externalRegistrationUrl || `/events/${slug}`,
+  };
+
+  let { data, error } = await sb
     .from("events")
     .insert({
-      id: `evt-${Date.now()}`,
-      slug,
-      title: input.title,
-      category: input.category,
-      event_date: input.date,
-      event_time: input.time,
-      location: input.location,
-      is_virtual: input.isVirtual,
-      status: autoPublish ? "Registrations Open" : "Pending Approval",
-      wing_id: input.wingId,
-      capacity: input.capacity,
-      attendee_count: 0,
-      submitted_by: submittedBy,
-      poster_image: input.posterImage || "/assets/poster-launch.png",
-      gallery_urls: (input.galleryUrls || []).filter(Boolean),
-      external_registration_url: input.externalRegistrationUrl || null,
-      schedule: input.schedule || [],
-      speaker: {
-        name: input.speakerName,
-        title: input.speakerTitle,
-        organization: input.speakerOrg,
-      },
-      description: input.description,
-      curriculum: input.curriculum,
-      registration_url: input.externalRegistrationUrl || `/events/${slug}`,
+      ...baseInsert,
+      registration_open: input.registrationOpen ?? true,
     })
     .select(DB_PROJECTIONS.EVENT)
     .single();
+
+  if (error && /registration_open/i.test(error.message || "")) {
+    const fb = await sb
+      .from("events")
+      .insert(baseInsert)
+      .select(DB_PROJECTIONS.EVENT_BASE)
+      .single();
+    data = fb.data as unknown as typeof data;
+    error = fb.error;
+  }
 
   if (error || !data) {
     throw new Error(error?.message || "Failed to save event proposal.");
@@ -1748,27 +1910,79 @@ export async function createEventProposal(
 
 export async function moderateEventRecord(
   id: string,
-  status: AxonEvent["status"],
+  updates:
+    | AxonEvent["status"]
+    | {
+        status?: AxonEvent["status"];
+        registrationOpen?: boolean;
+      },
   actorName?: string,
   actorRole?: PortalRole
 ): Promise<AxonEvent | null> {
   const sb = requireAdminClient();
-  const { data } = await sb
+  const patch: Record<string, unknown> = {};
+  if (typeof updates === "string") {
+    patch.status = updates;
+    if (updates === "Cancelled" || updates === "Archived" || updates === "Completed") {
+      patch.registration_open = false;
+    } else if (updates === "Registrations Open") {
+      patch.registration_open = true;
+    }
+  } else {
+    if (updates.status !== undefined) {
+      patch.status = updates.status;
+      if (
+        updates.status === "Cancelled" ||
+        updates.status === "Archived" ||
+        updates.status === "Completed"
+      ) {
+        patch.registration_open = false;
+      } else if (updates.status === "Registrations Open" && updates.registrationOpen === undefined) {
+        patch.registration_open = true;
+      }
+    }
+    if (updates.registrationOpen !== undefined) {
+      patch.registration_open = updates.registrationOpen;
+    }
+  }
+
+  if (Object.keys(patch).length === 0) return null;
+
+  let { data, error } = await sb
     .from("events")
-    .update({ status })
+    .update(patch)
     .eq("id", id)
     .select(DB_PROJECTIONS.EVENT)
     .maybeSingle();
 
+  if (error && /registration_open/i.test(error.message || "")) {
+    const safePatch: Record<string, unknown> = { ...patch };
+    delete safePatch.registration_open;
+    if (Object.keys(safePatch).length === 0) {
+      safePatch.status =
+        patch.registration_open === false ? "Completed" : "Registrations Open";
+    }
+    const fb = await sb
+      .from("events")
+      .update(safePatch)
+      .eq("id", id)
+      .select(DB_PROJECTIONS.EVENT_BASE)
+      .maybeSingle();
+    data = fb.data as unknown as typeof data;
+  }
+
   if (!data) return null;
   const evt = mapEventRow(data as unknown as Record<string, unknown>);
   if (actorName && actorRole) {
-    await appendAuditLog(
-      actorName,
-      actorRole,
-      `EVENT_${status.toUpperCase().replace(/\s+/g, "_")}`,
-      evt.title
-    );
+    const actionName =
+      typeof updates === "string"
+        ? `EVENT_${updates.toUpperCase().replace(/\s+/g, "_")}`
+        : updates.registrationOpen !== undefined && !updates.status
+        ? updates.registrationOpen
+          ? "EVENT_REGISTRATION_OPENED"
+          : "EVENT_REGISTRATION_CLOSED"
+        : `EVENT_${(evt.status || "UPDATED").toUpperCase().replace(/\s+/g, "_")}`;
+    await appendAuditLog(actorName, actorRole, actionName, evt.title);
   }
   return evt;
 }
@@ -3562,7 +3776,35 @@ export async function queryEvents(opts: {
   }
 
   const start = (page - 1) * limit;
-  const { data, count } = await query.range(start, start + limit - 1);
+  let { data, count, error } = await query.range(start, start + limit - 1);
+  if (error && /registration_open/i.test(error.message || "")) {
+    let fbQuery = sb
+      .from("events")
+      .select(DB_PROJECTIONS.EVENT_BASE, { count: "exact" })
+      .order("event_date", { ascending: true });
+    if (!opts.includeUnapproved) {
+      fbQuery = fbQuery.not(
+        "status",
+        "in",
+        '("Pending Approval","Rejected","Archived")'
+      );
+    }
+    if (opts.category && opts.category.toLowerCase() !== "all") {
+      fbQuery = fbQuery.ilike("category", opts.category.trim());
+    }
+    if (opts.wing && opts.wing.toLowerCase() !== "all") {
+      fbQuery = fbQuery.eq("wing_id", opts.wing.trim().toLowerCase());
+    }
+    if (opts.q?.trim()) {
+      const safeTerm = opts.q.trim().replace(/[,%()]/g, "");
+      fbQuery = fbQuery.or(
+        `title.ilike.%${safeTerm}%,description.ilike.%${safeTerm}%,location.ilike.%${safeTerm}%`
+      );
+    }
+    const fbRes = await fbQuery.range(start, start + limit - 1);
+    data = fbRes.data as unknown as typeof data;
+    count = fbRes.count;
+  }
   const total = count || 0;
   const totalPages = Math.max(1, Math.ceil(total / limit));
 
@@ -3581,12 +3823,22 @@ export async function getEventBySlug(slug: string): Promise<AxonEvent | null> {
   const sb = getSupabaseAdmin();
   if (!sb) return null;
   await ensureDatabaseSeeded();
-  const { data } = await sb
+  let { data, error } = await sb
     .from("events")
     .select(DB_PROJECTIONS.EVENT)
     .eq("slug", slug)
     .not("status", "in", '("Pending Approval","Rejected")')
     .maybeSingle();
+
+  if (error && /registration_open/i.test(error.message || "")) {
+    const fb = await sb
+      .from("events")
+      .select(DB_PROJECTIONS.EVENT_BASE)
+      .eq("slug", slug)
+      .not("status", "in", '("Pending Approval","Rejected")')
+      .maybeSingle();
+    data = fb.data as unknown as typeof data;
+  }
 
   return data
     ? mapEventRow(data as unknown as Record<string, unknown>)
@@ -3756,14 +4008,62 @@ export async function queryApplications(opts: {
   }
 
   const start = (page - 1) * limit;
-  const { data, count } = await query.range(start, start + limit - 1);
+  let { data, count, error } = await query.range(start, start + limit - 1);
+
+  if (
+    error &&
+    /whatsapp_number|semester_or_role|experience_level|skill_domains|chapter_note|declaration_accepted/i.test(
+      error.message || ""
+    )
+  ) {
+    let fbQuery = sb
+      .from("applications")
+      .select(DB_PROJECTIONS.APPLICATION_BASE, { count: "exact" })
+      .order("created_at", { ascending: false });
+    if (opts.wingsFilter && opts.wingsFilter.length > 0) {
+      fbQuery = fbQuery.in("preferred_wing", opts.wingsFilter);
+    }
+    if (opts.status && opts.status.toLowerCase() !== "all") {
+      fbQuery = fbQuery.ilike("status", opts.status.trim());
+    }
+    if (opts.q?.trim()) {
+      const safeTerm = opts.q.trim().replace(/[,%()]/g, "");
+      fbQuery = fbQuery.or(
+        `application_code.ilike.%${safeTerm}%,name.ilike.%${safeTerm}%,email.ilike.%${safeTerm}%,university.ilike.%${safeTerm}%,roll_number.ilike.%${safeTerm}%,department.ilike.%${safeTerm}%`
+      );
+    }
+    const fbRes = await fbQuery.range(start, start + limit - 1);
+    data = fbRes.data as unknown as typeof data;
+    count = fbRes.count;
+  }
+
   const total = count || 0;
   const totalPages = Math.max(1, Math.ceil(total / limit));
 
+  const mapped = (data || []).map((r) =>
+    mapAppRow(r as unknown as Record<string, unknown>)
+  );
+  mapped.sort((a, b) => {
+    const rank = (x: MembershipApplication) =>
+      x.status === "Pending" && x.interviewDate
+        ? 0
+        : x.status === "Pending"
+        ? 1
+        : 2;
+    const ra = rank(a);
+    const rb = rank(b);
+    if (ra !== rb) return ra - rb;
+    if (ra === 0 && a.interviewDate && b.interviewDate) {
+      const cmp = a.interviewDate.localeCompare(b.interviewDate);
+      if (cmp !== 0) return cmp;
+    }
+    const ta = a.createdAt || a.submittedAt || "";
+    const tb = b.createdAt || b.submittedAt || "";
+    return tb.localeCompare(ta);
+  });
+
   return {
-    items: (data || []).map((r) =>
-      mapAppRow(r as unknown as Record<string, unknown>)
-    ),
+    items: mapped,
     total,
     page: Math.min(page, totalPages),
     limit,
@@ -3778,10 +4078,23 @@ export async function getApplicationsByIds(
   const sb = getSupabaseAdmin();
   if (!sb) return [];
   await ensureDatabaseSeeded();
-  const { data } = await sb
+  let { data, error } = await sb
     .from("applications")
     .select(DB_PROJECTIONS.APPLICATION)
     .in("id", ids);
+
+  if (
+    error &&
+    /whatsapp_number|semester_or_role|experience_level|skill_domains|chapter_note|declaration_accepted/i.test(
+      error.message || ""
+    )
+  ) {
+    const fb = await sb
+      .from("applications")
+      .select(DB_PROJECTIONS.APPLICATION_BASE)
+      .in("id", ids);
+    data = fb.data as unknown as typeof data;
+  }
 
   return (data || []).map((r) =>
     mapAppRow(r as unknown as Record<string, unknown>)
@@ -3828,12 +4141,28 @@ export async function updateApplicationInterviewSchedule(
     patch.interview_notes = input.interviewNotes.trim() || null;
   }
 
-  const { data, error } = await sb
+  let { data, error } = await sb
     .from("applications")
     .update(patch)
     .eq("id", input.id)
     .select(DB_PROJECTIONS.APPLICATION)
     .maybeSingle();
+
+  if (
+    error &&
+    /whatsapp_number|semester_or_role|experience_level|skill_domains|chapter_note|declaration_accepted/i.test(
+      error.message || ""
+    )
+  ) {
+    const fb = await sb
+      .from("applications")
+      .update(patch)
+      .eq("id", input.id)
+      .select(DB_PROJECTIONS.APPLICATION_BASE)
+      .maybeSingle();
+    data = fb.data as unknown as typeof data;
+    error = fb.error;
+  }
 
   if (error) {
     throw new Error(error.message || "Failed to update interview schedule.");
@@ -3875,11 +4204,20 @@ export async function getUpcomingPublishedEvents(): Promise<AxonEvent[]> {
   const sb = getSupabaseAdmin();
   if (!sb) return [];
   await ensureDatabaseSeeded();
-  const { data } = await sb
+  let { data, error } = await sb
     .from("events")
     .select(DB_PROJECTIONS.EVENT)
     .in("status", ["Registrations Open", "Scheduled"])
     .order("event_date", { ascending: true });
+
+  if (error && /registration_open/i.test(error.message || "")) {
+    const fb = await sb
+      .from("events")
+      .select(DB_PROJECTIONS.EVENT_BASE)
+      .in("status", ["Registrations Open", "Scheduled"])
+      .order("event_date", { ascending: true });
+    data = fb.data as unknown as typeof data;
+  }
 
   return (data || []).map((r) =>
     mapEventRow(r as unknown as Record<string, unknown>)

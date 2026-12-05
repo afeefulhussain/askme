@@ -9,6 +9,8 @@ const SECRETARIAT_EMAIL = "axon@askme.pk";
 export const AXON_INSTAGRAM_URL =
   "https://www.instagram.com/axonsocietyuet?dmpr=emhzcTZyNXZhYmFw";
 export const AXON_LINKEDIN_URL = "https://www.linkedin.com/company/axon-org/";
+export const AXON_WHATSAPP_COMMUNITY_URL =
+  "https://chat.whatsapp.com/FMlMPfZsSkHA3LQfu0pCT7?s=cl&p=a&iam=2";
 
 export interface EmailSendResult {
   sent: boolean;
@@ -337,9 +339,19 @@ export async function sendOnboardingWelcomeEmail(params: {
         </div>
 
         <div style="margin:24px 0;">
-          <a href="https://askme.pk/login" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 24px;background:#00F0FF;color:#0A0D14;font-weight:bold;font-size:13px;text-decoration:none;border-radius:8px;">
+          <a href="https://askme.pk/login" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 24px;background:#00F0FF;color:#0A0D14;font-weight:bold;font-size:13px;text-decoration:none;border-radius:8px;margin-right:10px;margin-bottom:8px;">
             Sign In to AXON Portal (/login)
           </a>
+          <a href="${AXON_WHATSAPP_COMMUNITY_URL}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 22px;background:#10B981;color:#0A0D14;font-weight:bold;font-size:13px;text-decoration:none;border-radius:8px;margin-bottom:8px;">
+            Join AXON WhatsApp Community
+          </a>
+        </div>
+
+        <div style="margin:16px 0;padding:14px 16px;background:#0D121D;border:1px solid #1E2738;border-radius:8px;font-size:12px;color:#CBD5E1;line-height:1.6;">
+          <strong style="color:#10B981;">Community Onboarding:</strong> Connect with fellow members and directorate leads in our official WhatsApp community:
+          <div style="margin-top:4px;word-break:break-all;">
+            <a href="${AXON_WHATSAPP_COMMUNITY_URL}" target="_blank" rel="noopener noreferrer" style="color:#00F0FF;">${AXON_WHATSAPP_COMMUNITY_URL}</a>
+          </div>
         </div>
 
         <div style="font-size:12px;color:#94A3B8;line-height:1.8;">

@@ -92,6 +92,12 @@ CREATE TABLE IF NOT EXISTS public.applications (
   university TEXT NOT NULL,
   role_type TEXT NOT NULL,
   preferred_wing TEXT NOT NULL,
+  whatsapp_number TEXT,
+  semester_or_role TEXT,
+  experience_level TEXT,
+  skill_domains TEXT[] NOT NULL DEFAULT '{}',
+  chapter_note TEXT,
+  declaration_accepted BOOLEAN NOT NULL DEFAULT TRUE,
   github_username TEXT,
   linkedin TEXT,
   avatar_url TEXT,
@@ -137,6 +143,7 @@ CREATE TABLE IF NOT EXISTS public.events (
   description TEXT NOT NULL,
   curriculum TEXT[] NOT NULL DEFAULT '{}',
   registration_url TEXT,
+  registration_open BOOLEAN NOT NULL DEFAULT TRUE,
   status TEXT NOT NULL DEFAULT 'Pending Approval',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

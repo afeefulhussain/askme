@@ -1,10 +1,23 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Menu, X, ArrowUpRight, Bell } from "lucide-react";
-import type { SessionUser, UserFeaturePermissions } from "@/lib/types";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  Menu,
+  X,
+  ArrowUpRight,
+  Bell,
+  CheckCheck,
+  Clock,
+  CheckCircle2,
+  ClipboardList,
+} from "lucide-react";
+import type {
+  NotificationItem,
+  SessionUser,
+  UserFeaturePermissions,
+} from "@/lib/types";
 import { canAccessDashboard, canOpenAdminWorkspace } from "@/lib/rbac";
 import AxonMark from "@/components/AxonMark";
 import LogoutButton from "@/components/LogoutButton";
@@ -12,12 +25,34 @@ import ThemeToggle from "@/components/ThemeToggle";
 
 export default function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const notifRef = useRef<HTMLDivElement>(null);
   const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
   const [permissions, setPermissions] = useState<UserFeaturePermissions | null>(
     null
   );
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+
+  const loadNotifications = useCallback(async () => {
+    try {
+      const notifRes = await fetch("/api/notifications", {
+        cache: "no-store",
+      });
+      if (notifRes.ok) {
+        const nd = (await notifRes.json()) as {
+          notifications?: NotificationItem[];
+          unreadCount?: number;
+        };
+        setNotifications(Array.isArray(nd.notifications) ? nd.notifications : []);
+        setUnreadNotifications(nd.unreadCount || 0);
+      }
+    } catch {
+      // ignore transient network errors
+    }
+  }, []);
 
   const fetchSession = useCallback(async () => {
     try {
@@ -32,42 +67,81 @@ export default function Navbar() {
         setSessionUser(user);
         setPermissions(data.authenticated ? data.permissions || null : null);
         if (user && canAccessDashboard(user.rbacRole)) {
-          const notifRes = await fetch("/api/notifications", {
-            cache: "no-store",
-          }).catch(() => null);
-          if (notifRes?.ok) {
-            const nd = (await notifRes.json()) as { unreadCount?: number };
-            setUnreadNotifications(nd.unreadCount || 0);
-          }
+          await loadNotifications();
         } else {
+          setNotifications([]);
           setUnreadNotifications(0);
         }
       }
     } catch {
       setSessionUser(null);
       setPermissions(null);
+      setNotifications([]);
       setUnreadNotifications(0);
     }
-  }, []);
+  }, [loadNotifications]);
 
   useEffect(() => {
     fetchSession();
     const handler = () => fetchSession();
+    const notifHandler = () => loadNotifications();
     window.addEventListener("axon-auth-changed", handler);
-    return () => window.removeEventListener("axon-auth-changed", handler);
-  }, [fetchSession, pathname]);
+    window.addEventListener("axon-notifications-changed", notifHandler);
+    return () => {
+      window.removeEventListener("axon-auth-changed", handler);
+      window.removeEventListener("axon-notifications-changed", notifHandler);
+    };
+  }, [fetchSession, loadNotifications, pathname]);
 
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setMobileMenuOpen(false);
+        setNotifOpen(false);
+      }
+    };
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
       }
     };
     document.addEventListener("keydown", handleEscape);
+    document.addEventListener("mousedown", handleOutsideClick);
     return () => {
       document.removeEventListener("keydown", handleEscape);
+      document.removeEventListener("mousedown", handleOutsideClick);
     };
   }, []);
+
+  const handleMarkNavNotificationRead = async (
+    id?: string,
+    targetLink?: string
+  ) => {
+    try {
+      const res = await fetch("/api/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(id ? { id } : { markAllRead: true }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          notifications?: NotificationItem[];
+          unreadCount?: number;
+        };
+        if (Array.isArray(data.notifications)) {
+          setNotifications(data.notifications);
+        }
+        setUnreadNotifications(data.unreadCount ?? 0);
+        window.dispatchEvent(new Event("axon-notifications-changed"));
+      }
+    } catch {
+      // ignore
+    }
+    if (targetLink) {
+      setNotifOpen(false);
+      router.push(targetLink);
+    }
+  };
 
   return (
     <header className="sticky top-0 z-50 w-full bg-void/90 backdrop-blur-md border-b border-void-border no-print">
@@ -150,18 +224,127 @@ export default function Navbar() {
             <ThemeToggle />
             {sessionUser && canAccessDashboard(sessionUser.rbacRole) ? (
               <div className="flex items-center gap-2">
-                <Link
-                  href="/dashboard?tab=notifications"
-                  aria-label="Workspace notifications"
-                  className="relative p-2 rounded-lg border border-void-border/80 text-ink hover:border-cyan-axon transition-colors"
-                >
-                  <Bell className="w-4 h-4 text-cyan-axon" />
-                  {unreadNotifications > 0 && (
-                    <span className="absolute -top-1 -right-1 px-1.5 py-0.5 rounded-full bg-cyan-axon text-white dark:text-[#0A0D14] text-[9px] font-bold leading-none">
-                      {unreadNotifications}
-                    </span>
+                <div className="relative" ref={notifRef}>
+                  <button
+                    type="button"
+                    aria-label="Workspace notifications"
+                    aria-expanded={notifOpen}
+                    onClick={() => {
+                      const next = !notifOpen;
+                      setNotifOpen(next);
+                      if (next) void loadNotifications();
+                    }}
+                    className="relative p-2 rounded-lg border border-void-border/80 text-ink hover:border-cyan-axon transition-colors"
+                  >
+                    <Bell className="w-4 h-4 text-cyan-axon" />
+                    {unreadNotifications > 0 && (
+                      <span className="absolute -top-1 -right-1 px-1.5 py-0.5 rounded-full bg-cyan-axon text-white dark:text-[#0A0D14] text-[9px] font-bold leading-none">
+                        {unreadNotifications}
+                      </span>
+                    )}
+                  </button>
+
+                  {notifOpen && (
+                    <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl bg-void-card border border-void-border shadow-xl z-50 overflow-hidden">
+                      <div className="px-4 py-3 border-b border-void-border flex items-center justify-between gap-2 bg-void-subtle/70">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold text-ink">
+                            Notifications
+                          </span>
+                          {unreadNotifications > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-cyan-axon/15 text-cyan-axon font-mono text-[10px] font-bold">
+                              {unreadNotifications} unread
+                            </span>
+                          )}
+                        </div>
+                        {unreadNotifications > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => void handleMarkNavNotificationRead()}
+                            className="inline-flex items-center gap-1 text-[11px] font-mono text-cyan-axon hover:underline"
+                          >
+                            <CheckCheck className="w-3.5 h-3.5" />
+                            <span>Mark all read</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="max-h-80 overflow-y-auto divide-y divide-void-border">
+                        {notifications.length === 0 ? (
+                          <div className="px-4 py-8 text-center text-xs text-ink-muted">
+                            You&apos;re all caught up — no notifications yet.
+                          </div>
+                        ) : (
+                          notifications.slice(0, 8).map((n) => (
+                            <button
+                              key={n.id}
+                              type="button"
+                              onClick={() =>
+                                void handleMarkNavNotificationRead(
+                                  n.id,
+                                  n.link || "/dashboard?tab=notifications"
+                                )
+                              }
+                              className={`w-full text-left px-4 py-3 flex items-start gap-3 transition-colors hover:bg-void-subtle/70 ${
+                                n.isRead ? "opacity-75" : "bg-cyan-axon/[0.04]"
+                              }`}
+                            >
+                              <span
+                                className={`mt-1 w-2 h-2 rounded-full shrink-0 ${
+                                  n.isRead
+                                    ? "bg-transparent"
+                                    : n.type === "task_overdue"
+                                    ? "bg-red-500"
+                                    : n.type === "task_completed"
+                                    ? "bg-circuit-green"
+                                    : "bg-cyan-axon"
+                                }`}
+                              />
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
+                                  <span
+                                    className={`inline-flex items-center gap-1 font-bold uppercase ${
+                                      n.type === "task_overdue"
+                                        ? "text-red-500"
+                                        : n.type === "task_completed"
+                                        ? "text-circuit-green"
+                                        : "text-cyan-axon"
+                                    }`}
+                                  >
+                                    {n.type === "task_overdue" ? (
+                                      <Clock className="w-3 h-3" />
+                                    ) : n.type === "task_completed" ? (
+                                      <CheckCircle2 className="w-3 h-3" />
+                                    ) : (
+                                      <ClipboardList className="w-3 h-3" />
+                                    )}
+                                    {n.title}
+                                  </span>
+                                  <span className="text-ink-muted">
+                                    {n.createdAt.split("T")[0]}
+                                  </span>
+                                </div>
+                                <div className="text-xs text-ink leading-snug line-clamp-2">
+                                  {n.message}
+                                </div>
+                              </div>
+                            </button>
+                          ))
+                        )}
+                      </div>
+
+                      <div className="px-4 py-2.5 border-t border-void-border bg-void-subtle/50 text-center">
+                        <Link
+                          href="/dashboard?tab=notifications"
+                          onClick={() => setNotifOpen(false)}
+                          className="text-[11px] font-mono text-cyan-axon hover:underline"
+                        >
+                          Open Full Notifications Inbox →
+                        </Link>
+                      </div>
+                    </div>
                   )}
-                </Link>
+                </div>
                 <Link
                   href={
                     canOpenAdminWorkspace(sessionUser.rbacRole, permissions)
@@ -255,6 +438,21 @@ export default function Navbar() {
           <div className="pt-3">
             {sessionUser && canAccessDashboard(sessionUser.rbacRole) ? (
               <div className="flex flex-col gap-2">
+                <Link
+                  href="/dashboard?tab=notifications"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center justify-between w-full px-3.5 py-2.5 text-sm border border-void-border rounded-lg text-ink"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Bell className="w-4 h-4 text-cyan-axon" />
+                    Notifications
+                  </span>
+                  {unreadNotifications > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-cyan-axon text-white dark:text-[#0A0D14] text-[10px] font-bold">
+                      {unreadNotifications}
+                    </span>
+                  )}
+                </Link>
                 <Link
                   href={
                     canOpenAdminWorkspace(sessionUser.rbacRole, permissions)

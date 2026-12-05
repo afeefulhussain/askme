@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { handleApiError } from "@/lib/apiResponse";
 import { canOpenInterviewDesk, isSuperAdmin } from "@/lib/auth";
 import {
+  cleanupRejectedApplications,
   getAllWings,
   getApplicationsByIds,
   markInterviewInvitesSent,
@@ -312,5 +313,36 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     return handleApiError(err, "Failed to dispatch interview invites.");
+  }
+}
+
+export async function DELETE() {
+  try {
+    const ctx = await getAuthenticatedContext();
+    if (!ctx || !canOpenInterviewDesk(ctx.member.rbacRole, ctx.permissions)) {
+      return NextResponse.json(
+        {
+          error:
+            "Forbidden: Interview Desk access requires SUPER_ADMIN, CORE_LEAD, or approval permission.",
+        },
+        { status: 403 }
+      );
+    }
+
+    const deletedCount = await cleanupRejectedApplications(
+      ctx.member.name,
+      ctx.member.rbacRole
+    );
+
+    return NextResponse.json({
+      ok: true,
+      deletedCount,
+      message:
+        deletedCount > 0
+          ? `Removed ${deletedCount} historical rejected application(s).`
+          : "No rejected applications found to clean up.",
+    });
+  } catch (err) {
+    return handleApiError(err, "Failed to clean up rejected applications.");
   }
 }

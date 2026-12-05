@@ -54,12 +54,22 @@ export const FEATURE_PERMISSION_DEFINITIONS: ReadonlyArray<{
   {
     key: "can_moderate_content",
     label: "Moderate Content",
-    description: "Approve or reject submitted student projects and articles.",
+    description: "Legacy combined moderation switch for projects and blogs.",
+  },
+  {
+    key: "can_manage_blogs",
+    label: "Manage Blogs",
+    description: "Review, approve, or reject research articles and blog submissions.",
+  },
+  {
+    key: "can_manage_projects",
+    label: "Manage Projects",
+    description: "Review, approve, or reject member engineering project submissions.",
   },
   {
     key: "can_view_finance",
     label: "View & Audit Finance",
-    description: "Inspect budgets/expenses ledger and update audit status.",
+    description: "Inspect budgets/expenses ledger and verification status.",
   },
 ];
 
@@ -69,6 +79,8 @@ const ALL_FALSE_PERMISSIONS: UserFeaturePermissions = {
   can_issue_certificates: false,
   can_manage_events: false,
   can_moderate_content: false,
+  can_manage_blogs: false,
+  can_manage_projects: false,
   can_view_finance: false,
 };
 
@@ -84,6 +96,8 @@ export function getDefaultFeaturePermissions(
         can_issue_certificates: true,
         can_manage_events: true,
         can_moderate_content: true,
+        can_manage_blogs: true,
+        can_manage_projects: true,
         can_view_finance: true,
       };
     case "ADVISOR":
@@ -93,6 +107,8 @@ export function getDefaultFeaturePermissions(
         can_issue_certificates: false,
         can_manage_events: true,
         can_moderate_content: false,
+        can_manage_blogs: false,
+        can_manage_projects: false,
         can_view_finance: true,
       };
     case "CORE_AUDITOR":
@@ -107,6 +123,8 @@ export function getDefaultFeaturePermissions(
         can_issue_certificates: false,
         can_manage_events: true,
         can_moderate_content: false,
+        can_manage_blogs: false,
+        can_manage_projects: false,
         can_view_finance: false,
       };
     case "DIRECTOR":
@@ -117,6 +135,8 @@ export function getDefaultFeaturePermissions(
         can_issue_certificates: wingId === "technical",
         can_manage_events: false,
         can_moderate_content: false,
+        can_manage_blogs: false,
+        can_manage_projects: false,
         can_view_finance: false,
       };
     default:
@@ -143,6 +163,14 @@ export function resolveFeaturePermissions(
     can_manage_events: overrides.can_manage_events ?? defaults.can_manage_events,
     can_moderate_content:
       overrides.can_moderate_content ?? defaults.can_moderate_content,
+    can_manage_blogs:
+      overrides.can_manage_blogs ??
+      overrides.can_moderate_content ??
+      defaults.can_manage_blogs,
+    can_manage_projects:
+      overrides.can_manage_projects ??
+      overrides.can_moderate_content ??
+      defaults.can_manage_projects,
     can_view_finance: overrides.can_view_finance ?? defaults.can_view_finance,
   };
 }
@@ -202,6 +230,8 @@ export function canOpenAdminWorkspace(
       permissions.can_issue_certificates ||
       permissions.can_manage_events ||
       permissions.can_moderate_content ||
+      permissions.can_manage_blogs ||
+      permissions.can_manage_projects ||
       permissions.can_view_finance
   );
 }
@@ -218,24 +248,48 @@ export function canApproveApplications(
   role: PortalRole,
   permissions?: UserFeaturePermissions | null
 ): boolean {
-  if (role === "SUPER_ADMIN" || role === "CORE_LEAD") return true;
-  return Boolean(permissions?.can_approve_members);
+  if (role === "SUPER_ADMIN") return true;
+  if (permissions) return Boolean(permissions.can_approve_members);
+  return role === "CORE_LEAD";
 }
 
 export function canOpenInterviewDesk(
   role: PortalRole,
   permissions?: UserFeaturePermissions | null
 ): boolean {
-  if (role === "SUPER_ADMIN" || role === "CORE_LEAD") return true;
-  return Boolean(permissions?.can_approve_members);
+  return canApproveApplications(role, permissions);
 }
 
 export function canCreateEventProposal(
   role: PortalRole,
   permissions?: UserFeaturePermissions | null
 ): boolean {
-  if (permissions) return permissions.can_manage_events;
-  return role === "SUPER_ADMIN" || role === "CORE_LEAD" || role === "ADVISOR";
+  if (role === "SUPER_ADMIN") return true;
+  if (permissions) return Boolean(permissions.can_manage_events);
+  return role === "CORE_LEAD" || role === "ADVISOR";
+}
+
+export function canManageEvents(
+  role: PortalRole,
+  permissions?: UserFeaturePermissions | null
+): boolean {
+  return canCreateEventProposal(role, permissions);
+}
+
+export function canManageBlogs(
+  role: PortalRole,
+  permissions?: UserFeaturePermissions | null
+): boolean {
+  if (role === "SUPER_ADMIN") return true;
+  return Boolean(permissions?.can_manage_blogs || permissions?.can_moderate_content);
+}
+
+export function canManageProjects(
+  role: PortalRole,
+  permissions?: UserFeaturePermissions | null
+): boolean {
+  if (role === "SUPER_ADMIN") return true;
+  return Boolean(permissions?.can_manage_projects || permissions?.can_moderate_content);
 }
 
 export function canApproveEventsAndContent(
@@ -243,7 +297,11 @@ export function canApproveEventsAndContent(
   permissions?: UserFeaturePermissions | null
 ): boolean {
   if (role === "SUPER_ADMIN") return true;
-  return Boolean(permissions?.can_moderate_content);
+  return Boolean(
+    permissions?.can_moderate_content ||
+      permissions?.can_manage_blogs ||
+      permissions?.can_manage_projects
+  );
 }
 
 export function canUploadCertificateCsv(

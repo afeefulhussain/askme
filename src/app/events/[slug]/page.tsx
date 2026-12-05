@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { EVENTS } from "@/data/axonData";
 import { getEventBySlug } from "@/lib/db";
+import { getEventRegistrationState } from "@/lib/eventsHelper";
 import { isSupabaseConfigured } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -63,6 +64,8 @@ export default async function EventDetailPage({ params }: PageProps) {
   if (!event) {
     notFound();
   }
+
+  const regState = getEventRegistrationState(event);
 
   const eventJsonLd = {
     "@context": "https://schema.org",
@@ -118,8 +121,16 @@ export default async function EventDetailPage({ params }: PageProps) {
 
       <div className="border-b border-void-border pb-8 mb-10">
         <div className="flex flex-wrap items-center gap-3 font-mono text-xs mb-4">
-          <span className="px-2.5 py-0.5 rounded bg-circuit-green/15 text-circuit-green border border-circuit-green/35 font-bold">
-            {event.status.toUpperCase()}
+          <span
+            className={`px-2.5 py-0.5 rounded font-bold border ${
+              regState.closed
+                ? "bg-red-500/15 text-red-500 border-red-500/35"
+                : "bg-circuit-green/15 text-circuit-green border-circuit-green/35"
+            }`}
+          >
+            {regState.closed && event.status === "Registrations Open"
+              ? "REGISTRATIONS CLOSED"
+              : event.status.toUpperCase()}
           </span>
           <span className="text-ink-muted">{event.category}</span>
           <span className="text-ink-muted">/</span>
@@ -279,15 +290,11 @@ export default async function EventDetailPage({ params }: PageProps) {
                 ? event.registrationUrl
                 : null);
 
-            if (
-              event.status === "Cancelled" ||
-              event.status === "Archived" ||
-              event.status === "Completed"
-            ) {
+            if (regState.closed) {
               return (
-                <div className="p-5 rounded-xl bg-void-card border border-void-border font-mono text-xs text-ink-muted">
-                  Registration closed — session status is{" "}
-                  <strong className="text-ink">{event.status}</strong>.
+                <div className="p-5 rounded-xl bg-void-card border border-red-500/35 font-mono text-xs text-red-600 dark:text-red-400">
+                  <strong className="uppercase">Registrations Closed</strong> —{" "}
+                  {regState.reason || `Session status is ${event.status}.`}
                 </div>
               );
             }

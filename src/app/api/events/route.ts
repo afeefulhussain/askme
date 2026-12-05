@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleApiError } from "@/lib/apiResponse";
 import {
-  canCreateEventProposal,
-  canOpenAdminWorkspace,
+  canManageEvents,
   isSuperAdmin,
 } from "@/lib/auth";
 import {
@@ -32,11 +31,16 @@ export async function GET(req: NextRequest) {
     const page = Number(params.get("page") || "1") || 1;
     const limit = Number(params.get("limit") || "12") || 12;
 
-    if (
-      scope === "all" &&
-      ctx &&
-      canOpenAdminWorkspace(ctx.member.rbacRole, ctx.permissions)
-    ) {
+    if (scope === "all") {
+      if (!ctx || !canManageEvents(ctx.member.rbacRole, ctx.permissions)) {
+        return NextResponse.json(
+          {
+            error:
+              "Forbidden: Event management permission is required to view all event proposals.",
+          },
+          { status: 403 }
+        );
+      }
       const allPaged = await queryEvents({
         q,
         includeUnapproved: true,
@@ -91,7 +95,7 @@ export async function POST(req: NextRequest) {
     const ctx = await getAuthenticatedContext();
     if (
       !ctx ||
-      !canCreateEventProposal(ctx.member.rbacRole, ctx.permissions)
+      !canManageEvents(ctx.member.rbacRole, ctx.permissions)
     ) {
       return NextResponse.json(
         {
@@ -146,6 +150,7 @@ export async function POST(req: NextRequest) {
         posterImage: d.posterImage,
         galleryUrls: d.galleryUrls,
         externalRegistrationUrl: d.externalRegistrationUrl,
+        registrationOpen: d.registrationOpen ?? true,
         schedule: d.schedule,
       },
       false
@@ -167,15 +172,11 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const ctx = await getAuthenticatedContext();
-    const canModerateEvents =
-      ctx &&
-      (isSuperAdmin(ctx.member.rbacRole) ||
-        ctx.member.featurePermissions?.can_manage_events === true);
-    if (!ctx || !canModerateEvents) {
+    if (!ctx || !canManageEvents(ctx.member.rbacRole, ctx.permissions)) {
       return NextResponse.json(
         {
           error:
-            "Access Denied: Only the Super Admin or delegated Event Manager may publish, cancel, or archive events.",
+            "Access Denied: Event management permission is required to moderate or toggle registrations.",
         },
         { status: 403 }
       );
@@ -183,10 +184,17 @@ export async function PATCH(req: NextRequest) {
 
     const raw = await req.json();
     const parsed = eventModerationSchema.safeParse(raw);
-    if (!parsed.success) {
+    if (
+      !parsed.success ||
+      !parsed.data.id ||
+      (parsed.data.status === undefined &&
+        parsed.data.registrationOpen === undefined)
+    ) {
       return NextResponse.json(
         {
-          error: parsed.error.issues[0]?.message || "Invalid moderation payload.",
+          error:
+            parsed.error?.issues[0]?.message ||
+            "Event id and status or registrationOpen flag are required.",
         },
         { status: 400 }
       );
@@ -194,7 +202,10 @@ export async function PATCH(req: NextRequest) {
 
     const updated = await moderateEventRecord(
       parsed.data.id,
-      parsed.data.status,
+      {
+        status: parsed.data.status,
+        registrationOpen: parsed.data.registrationOpen,
+      },
       ctx.member.name,
       ctx.member.rbacRole
     );

@@ -193,6 +193,7 @@ export function toMemberPortfolioProfile(
     skills,
     projects,
     experience,
+    education: member.education,
     memberId: member.memberId,
     wingName: member.wing,
     chapter: member.chapter,

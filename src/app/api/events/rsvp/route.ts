@@ -1,14 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleApiError, rateLimitedResponse } from "@/lib/apiResponse";
+import { EVENTS } from "@/data/axonData";
 import { canAccessAdmin, getServerSession } from "@/lib/auth";
 import {
   createEventRsvpRecord,
   getEventBySlug,
   getEventRsvps,
 } from "@/lib/db";
+import { getEventRegistrationState } from "@/lib/eventsHelper";
 import { sendEventRsvpConfirmationEmail } from "@/lib/email";
 import { enqueueEmailDispatchJob } from "@/lib/jobs";
 import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
+import { isSupabaseConfigured } from "@/lib/supabase";
 import { eventRsvpSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -83,6 +86,26 @@ export async function POST(req: NextRequest) {
     }
 
     const d = parsed.data;
+    const evt =
+      (await getEventBySlug(d.eventSlug).catch(() => null)) ||
+      (!isSupabaseConfigured()
+        ? EVENTS.find((e) => e.slug === d.eventSlug) || null
+        : null);
+
+    if (!evt) {
+      return NextResponse.json({ error: "Event not found." }, { status: 404 });
+    }
+
+    const regState = getEventRegistrationState(evt);
+    if (regState.closed) {
+      return NextResponse.json(
+        {
+          error: regState.reason || "Registrations are closed for this event.",
+        },
+        { status: 400 }
+      );
+    }
+
     const { rsvp, alreadyRegistered } = await createEventRsvpRecord({
       eventSlug: d.eventSlug,
       eventTitle: d.eventTitle,
